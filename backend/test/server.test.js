@@ -70,10 +70,12 @@ test("authenticated sessions gate reads and ADMIN role gates every write action"
   }
 });
 
-test("backend entry point delegates startup to the Express application", async () => {
-  const entry = await readFile(new URL("../server.js", import.meta.url), "utf8");
+test("backend entry point bootstraps the admin and starts the Express application", async () => {
+  const entry = await readFile(new URL("../src/server.js", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/app.js", import.meta.url), "utf8");
   assert.match(entry, /startServer/);
+  assert.match(entry, /ensureBootstrapAdmin\(prisma\)/);
+  assert.match(entry, /app\.listen\(port, host/);
   assert.match(app, /apiRouter/);
   assert.match(app, /errorHandler/);
 });

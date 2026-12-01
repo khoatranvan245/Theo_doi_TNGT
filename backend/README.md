@@ -4,7 +4,7 @@ Backend Node.js + Express + Prisma, dùng PostgreSQL. API tương thích với c
 
 ## Cấu trúc
 
-- `server.js`: nạp cấu hình môi trường và khởi động server.
+- `src/server.js`: nạp cấu hình môi trường và khởi động server.
 - `src/app.js`: cấu hình Express, API router và phục vụ frontend production.
 - `src/routes/`: khai báo endpoint.
 - `src/controllers/`: ánh xạ request/response cho API.
