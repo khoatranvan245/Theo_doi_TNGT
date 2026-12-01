@@ -1,0 +1,55 @@
+
+        <div class="card">
+          <h2 class="font-bold mb-2">Xuất báo cáo</h2>
+          <p class="text-sm text-slate-600 mb-3">
+            Báo cáo lấy theo bộ lọc đang chọn (tuyến, văn phòng, khoảng thời
+            gian, nhóm quản lý tuyến) và kỳ so sánh ở tab “So sánh cùng kỳ”.
+          </p>
+          <div
+            id="grpBarReport"
+            class="mb-3 p-2 rounded-lg bg-slate-50 border"
+          ></div>
+          <div class="flex flex-wrap gap-2">
+            <button class="btn green" onclick="exportReportXlsx()">
+              Xuất Excel (đầy đủ các sheet)
+            </button>
+            <button class="btn red" onclick="printReport()">
+              In / Lưu PDF theo biểu mẫu hành chính
+            </button>
+          </div>
+          <div
+            class="mt-3 p-3 rounded-lg border"
+            style="border-color: #c2410c; background: #fff7ed"
+          >
+            <div class="font-bold text-sm" style="color: #c2410c">
+              Biểu tổng hợp riêng các đoạn tuyến BOT / Doanh nghiệp dự án (phục
+              vụ lập văn bản đôn đốc khắc phục)
+            </div>
+            <p class="text-xs text-slate-600 mt-1">
+              Gồm: Biểu 1 – tổng hợp theo từng DNDA; Biểu 2 – điểm hay xảy ra
+              TNGT / tiềm ẩn kèm đề nghị khắc phục; Biểu 3 – danh sách các vụ.
+              Chọn một DNDA ở nút lọc phía trên để lập riêng cho từng DNDA.
+            </p>
+            <label class="flex items-center gap-2 text-sm mt-2"
+              ><input type="checkbox" id="rIncBot" checked /> Kèm biểu tổng hợp
+              BOT / DNDA vào báo cáo Excel và bản in PDF (phụ lục)</label
+            >
+            <div class="flex flex-wrap gap-2 mt-2">
+              <button class="btn orange" onclick="exportBotXlsx()">
+                Xuất riêng Excel BOT / DNDA
+              </button>
+              <button class="btn orange" onclick="printReport('bot')">
+                In / Lưu PDF riêng BOT / DNDA
+              </button>
+            </div>
+          </div>
+          <label class="flex items-center gap-2 text-sm mt-3"
+            ><input type="checkbox" id="rIncRoutes" /> Kèm toàn bộ số liệu tuyến
+            đường (từ file Excel) vào file Excel xuất ra</label
+          >
+          <p class="text-xs text-slate-500 mt-2">
+            Khi in: chọn “Lưu dưới dạng PDF”, khổ A4, lề mặc định. Nếu trình
+            duyệt chặn cửa sổ bật lên, hãy cho phép trang này mở pop-up.
+          </p>
+        </div>
+      

@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  incidentData,
+  incidentList,
+  responseIncident,
+} from "../src/services/incident.service.js";
+import { excelImportData } from "../src/services/excel.service.js";
+
+test("incident service retains defaults and validates numeric and night fields", () => {
+  const incident = incidentData({ id: "  incident-1  ", deaths: "1" });
+  assert.equal(incident.id, "incident-1");
+  assert.equal(incident.deaths, 1);
+  assert.equal(incident.night, null);
+  assert.equal(responseIncident(incident).night, "");
+  assert.throws(() => incidentData({ id: "incident-2", deaths: 1.5 }), /số nguyên/);
+  assert.throws(() => incidentData({ id: "incident-3", night: 2 }), /night/);
+  assert.throws(
+    () => incidentList([{ id: "duplicate" }, { id: "duplicate" }]),
+    /bị lặp/,
+  );
+});
+
+test("Excel service supplies empty defaults and validates persisted data shape", () => {
+  assert.deepEqual(excelImportData({}), {
+    routeSheets: [],
+    routeReg: [],
+    regDel: [],
+    reports: [],
+    companies: [],
+    routeMap: {},
+  });
+  assert.throws(() => excelImportData({ reports: {} }), /reports/);
+  assert.throws(() => excelImportData({ routeMap: [] }), /routeMap/);
+});

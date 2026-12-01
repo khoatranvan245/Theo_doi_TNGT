@@ -1,0 +1,64 @@
+
+        <div class="card">
+          <h2 class="font-bold">Số liệu tuyến đường (nạp từ file Excel)</h2>
+          <p class="text-sm text-slate-600 mb-2">
+            Phần mềm đã
+            <b>nạp sẵn số liệu tuyến của Văn phòng QLĐB III.1</b> (file
+            VP_1_1.xlsx: sheet “Thông tin đoạn tuyến Văn phòng”, 277 đoạn, đủ 94
+            cột). Có thể nạp thêm file của Văn phòng khác: chọn Văn phòng rồi
+            chọn file – phần mềm đọc <b>toàn bộ sheet, dòng, cột</b> và không
+            lược bỏ. Chọn cột tương ứng (tên tuyến, lý trình, tọa độ, tên đoạn…)
+            để vẽ tuyến lên bản đồ và phân loại BOT / quản lý trực tiếp theo lý
+            trình.
+          </p>
+          <p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-2 mb-2">
+            Trước khi nhập dữ liệu, hãy sao lưu dữ liệu hiện có:
+            <button type="button" class="underline font-semibold" onclick="backupJSON()">Sao lưu ngay (JSON)</button>.
+          </p>
+          <div class="flex flex-wrap gap-2 items-center">
+            <span class="lbl" style="display: inline; margin: 0"
+              >Thuộc Văn phòng:</span
+            >
+            <select id="impOffice" class="inp" style="width: auto">
+              <option value="auto">Tự nhận từ tên file / nội dung</option>
+              <option>III.1</option>
+              <option>III.2</option>
+              <option>III.3</option>
+              <option>III.4</option>
+              <option value="">Không gán</option>
+            </select>
+            <input
+              type="file"
+              id="impRoutes"
+              accept=".xlsx,.xls,.csv"
+              class="text-sm"
+            />
+            <button class="btn orange" onclick="reloadPreloadBtn()">
+              Nạp lại số liệu tuyến có sẵn
+            </button>
+            <button class="btn red" onclick="openRouteWipe()">
+              Xóa toàn bộ thông tin tuyến đường
+            </button>
+            <button
+              id="rtwRestoreBtn"
+              class="btn gray"
+              style="display: none"
+              onclick="routeWipeRestore()"
+            >
+              Khôi phục thông tin tuyến vừa xóa
+            </button>
+            <button class="btn" onclick="openRouteFix()">
+              Đối chiếu tên tuyến với dữ liệu vụ
+            </button>
+            <button class="btn red" onclick="clearRouteData()">
+              Xóa số liệu tuyến
+            </button>
+            <button class="btn green" onclick="exportRouteData()">
+              Xuất lại toàn bộ ra Excel
+            </button>
+            <div id="routeMsg" class="text-sm w-full"></div>
+          </div>
+          <div id="routeNameList" class="mt-3"></div>
+          <div id="routeSheets" class="mt-3"></div>
+        </div>
+      

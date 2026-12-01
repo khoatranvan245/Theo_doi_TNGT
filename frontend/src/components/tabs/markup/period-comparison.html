@@ -1,0 +1,40 @@
+
+        <div class="card">
+          <div class="grid grid-cols-2 md:grid-cols-5 gap-2 items-end">
+            <div>
+              <span class="lbl">Kỳ so sánh</span
+              ><select id="cType" class="inp">
+                <option value="month">Tháng</option>
+                <option value="quarter">Quý</option>
+                <option value="year">Năm</option>
+              </select>
+            </div>
+            <div>
+              <span class="lbl">Năm</span
+              ><input type="number" id="cYear" class="inp" />
+            </div>
+            <div>
+              <span class="lbl" id="cNLbl">Tháng</span
+              ><input type="number" id="cN" class="inp" min="1" max="12" />
+            </div>
+            <div>
+              <button class="btn" onclick="renderCompare()">Cập nhật</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto mt-3">
+            <table class="t" id="cmpTable"></table>
+          </div>
+          <div class="grid md:grid-cols-2 gap-4 mt-4">
+            <div>
+              <h3 class="font-bold text-sm mb-1">
+                So sánh với cùng kỳ năm trước
+              </h3>
+              <canvas id="cmpBar" height="200"></canvas>
+            </div>
+            <div>
+              <h3 class="font-bold text-sm mb-1">Nguyên nhân TNGT trong kỳ</h3>
+              <canvas id="cmpPie" height="200"></canvas>
+            </div>
+          </div>
+        </div>
+      

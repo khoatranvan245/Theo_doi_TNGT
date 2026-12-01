@@ -1,0 +1,58 @@
+
+
+    <div
+      id="demoBanner"
+      class="hidden bg-amber-100 text-amber-900 text-sm px-3 py-2 text-center"
+    >
+      Đang hiển thị <b>dữ liệu mẫu</b> (để xem thử các chức năng).
+      <button class="underline font-semibold" onclick="clearDemo()">
+        Xóa dữ liệu mẫu
+      </button>
+      để bắt đầu nhập số liệu thật.
+    </div>
+
+    <!-- Bộ lọc dùng chung -->
+    <div class="max-w-7xl mx-auto px-3 mt-3">
+      <div class="card grid grid-cols-2 md:grid-cols-10 gap-2 items-end">
+        <div>
+          <span class="lbl">Tuyến đường</span
+          ><select id="fRoute" class="inp"></select>
+        </div>
+        <div>
+          <span class="lbl">Văn phòng QLĐB</span
+          ><select id="fOffice" class="inp"></select>
+        </div>
+        <div>
+          <span class="lbl">Năm hiển thị</span
+          ><select id="fYear" class="inp"></select>
+        </div>
+        <div>
+          <span class="lbl">Kỳ báo cáo</span
+          ><select id="fPeriod" class="inp"></select>
+        </div>
+        <div>
+          <span class="lbl">Từ ngày</span
+          ><input type="date" id="fFrom" class="inp" />
+        </div>
+        <div>
+          <span class="lbl">Đến ngày</span
+          ><input type="date" id="fTo" class="inp" />
+        </div>
+        <div>
+          <span class="lbl">Nhóm quản lý tuyến</span
+          ><select id="fGroup" class="inp"></select>
+        </div>
+        <div>
+          <span class="lbl">DNDA / BOT</span
+          ><select id="fProject" class="inp"></select>
+        </div>
+        <div>
+          <button class="btn gray w-full" onclick="resetFilters()">
+            Xóa bộ lọc
+          </button>
+        </div>
+        <div class="text-xs text-slate-500" id="fCount"></div>
+      </div>
+    </div>
+
+    

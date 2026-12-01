@@ -1,0 +1,42 @@
+
+        <div class="card">
+          <div
+            id="grpBarBlack"
+            class="mb-3 p-2 rounded-lg bg-slate-50 border"
+          ></div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+            <h2 class="font-bold">Điểm hay xảy ra TNGT và Điểm tiềm ẩn TNGT</h2>
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="text-sm flex items-center gap-2"
+                >Độ dài đoạn quét:
+                <select
+                  id="bSegLen"
+                  class="inp"
+                  style="width: auto"
+                  onchange="setSegLen(this.value)"
+                >
+                  <option value="0.5">500 m</option>
+                  <option value="1">1.000 m</option>
+                </select></label
+              >
+              <button class="btn green" onclick="exportDossier('all')">
+                Xuất hồ sơ / bảng thống kê (Điều 14.4)
+              </button>
+              <button class="btn orange" onclick="exportDossier('B')">
+                Xuất hồ sơ các đoạn BOT / DNDA (đôn đốc khắc phục)
+              </button>
+            </div>
+          </div>
+          <p class="text-xs text-slate-500 mb-1">
+            Phân loại theo Điều 14 Thông tư 41/2024/TT-BGTVT (sửa đổi bởi Thông
+            tư 72/2025/TT-BXD); trình tự xử lý theo Điều 15. Các ngưỡng cấu hình
+            ở tab Cài đặt.
+          </p>
+          <p id="blackSummary" class="text-sm mb-2"></p>
+          <div id="blackCriteria"></div>
+          <div class="scroll" style="max-height: 620px">
+            <table class="t" id="blackTable"></table>
+          </div>
+          <div id="blackExcluded"></div>
+        </div>
+      

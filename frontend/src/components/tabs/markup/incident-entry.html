@@ -1,0 +1,215 @@
+
+        <div class="card">
+          <h2 class="font-bold mb-3" id="entryTitle">Nhập vụ TNGT mới</h2>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div>
+              <span class="lbl">Ngày giờ xảy ra *</span
+              ><input type="datetime-local" id="e-datetime" class="inp" />
+            </div>
+            <div>
+              <span class="lbl">Tuyến đường *</span
+              ><input
+                list="routeList"
+                id="e-route"
+                class="inp"
+                placeholder="QL1A, QL14, CT..."
+              /><datalist id="routeList"></datalist>
+            </div>
+            <div>
+              <span class="lbl">Loại đường</span
+              ><select id="e-routeType" class="inp">
+                <option>QL</option>
+                <option>Cao tốc</option>
+              </select>
+            </div>
+            <div>
+              <span class="lbl">Văn phòng QLĐB *</span
+              ><select id="e-office" class="inp">
+                <option>III.1</option>
+                <option>III.2</option>
+                <option>III.3</option>
+                <option>III.4</option>
+              </select>
+            </div>
+            <div>
+              <span class="lbl">Hình thức quản lý tuyến</span
+              ><select id="e-mgmt" class="inp">
+                <option value="">Tự động theo danh mục tuyến</option>
+                <option>Quản lý trực tiếp</option>
+                <option>BOT / Nhà đầu tư / DN dự án</option>
+              </select>
+            </div>
+            <div>
+              <span class="lbl">Dự án / Nhà đầu tư (nếu có)</span
+              ><input
+                id="e-project"
+                class="inp"
+                placeholder="VD: Dự án BOT ..."
+              />
+            </div>
+            <div>
+              <span class="lbl">Lý trình – Km *</span
+              ><input type="number" id="e-km" class="inp" min="0" />
+            </div>
+            <div>
+              <span class="lbl">Lý trình – m (0-999)</span
+              ><input
+                type="number"
+                id="e-m"
+                class="inp"
+                min="0"
+                max="999"
+                value="0"
+              />
+            </div>
+            <div>
+              <span class="lbl">Vĩ độ (Lat)</span
+              ><input
+                type="number"
+                step="any"
+                id="e-lat"
+                class="inp"
+                placeholder="tự tính nếu để trống"
+              />
+            </div>
+            <div>
+              <span class="lbl">Kinh độ (Long)</span
+              ><input
+                type="number"
+                step="any"
+                id="e-lng"
+                class="inp"
+                placeholder="tự tính nếu để trống"
+              />
+            </div>
+            <div>
+              <span class="lbl">Số người chết</span
+              ><input
+                type="number"
+                id="e-deaths"
+                class="inp"
+                min="0"
+                value="0"
+              />
+            </div>
+            <div>
+              <span class="lbl">Số người bị thương</span
+              ><input
+                type="number"
+                id="e-injured"
+                class="inp"
+                min="0"
+                value="0"
+              />
+            </div>
+            <div>
+              <span class="lbl">Mức độ (gợi ý tự động, có thể sửa)</span>
+              <select id="e-level" class="inp">
+                <option>Ít nghiêm trọng</option>
+                <option>Nghiêm trọng</option>
+                <option>Rất nghiêm trọng</option>
+                <option>Đặc biệt nghiêm trọng</option>
+              </select>
+            </div>
+            <div>
+              <span class="lbl">Nguyên nhân</span
+              ><select id="e-cause" class="inp"></select>
+            </div>
+            <div>
+              <span class="lbl">Hiện trạng mặt đường</span
+              ><select id="e-road" class="inp">
+                <option>Tốt</option>
+                <option>Hư hỏng</option>
+              </select>
+            </div>
+            <div>
+              <span class="lbl">Hệ thống ATGT</span
+              ><select id="e-atgt" class="inp">
+                <option>Đầy đủ</option>
+                <option>Thiếu biển báo</option>
+                <option>Thiếu vạch sơn</option>
+                <option>Thiếu hộ lan</option>
+                <option>Thiếu gờ giảm tốc / chiếu sáng</option>
+                <option>Khác</option>
+              </select>
+            </div>
+            <div class="col-span-2 md:col-span-2">
+              <span class="lbl"
+                >Nguyên nhân do kết cấu hạ tầng đường bộ? (khoản 3 Điều
+                14)</span
+              ><select id="e-infra" class="inp">
+                <option value="">Chưa xác định (tính vào phân loại)</option>
+                <option value="yes">Có – do kết cấu hạ tầng</option>
+                <option value="no">Không – loại khỏi phân loại</option>
+              </select>
+            </div>
+            <div class="col-span-2 md:col-span-2">
+              <span class="lbl">Loại phương tiện liên quan</span>
+              <div
+                id="e-vehicles"
+                class="flex flex-wrap gap-x-3 gap-y-1 text-sm"
+              ></div>
+            </div>
+            <div class="col-span-2 md:col-span-4">
+              <span class="lbl"
+                >Diễn biến (để trống sẽ tự sinh từ thời gian, lý trình, phương
+                tiện, hiện trạng cầu đường)</span
+              ><textarea id="e-narr" rows="3" class="inp"></textarea>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2 mt-3">
+            <button class="btn green" onclick="saveIncident()">
+              Lưu vụ TNGT
+            </button>
+            <button class="btn gray" onclick="clearForm()">
+              Làm mới biểu mẫu
+            </button>
+            <button class="btn" onclick="fillCoords()">
+              Tự tính tọa độ từ lý trình
+            </button>
+            <span id="entryMsg" class="text-sm self-center"></span>
+          </div>
+        </div>
+        <div class="card mt-3">
+          <h3 class="font-bold mb-2">Nhập hàng loạt từ Excel</h3>
+        <p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-2 mb-2">
+          Trước khi nhập dữ liệu, hãy sao lưu dữ liệu hiện có:
+          <button type="button" class="underline font-semibold" onclick="backupJSON()">Sao lưu ngay (JSON)</button>.
+        </p>
+          <div class="flex flex-wrap gap-2 items-center">
+            <button class="btn gray" onclick="downloadTemplate()">
+              Tải file mẫu
+            </button>
+            <input
+              type="file"
+              id="impInc"
+              accept=".xlsx,.xls,.csv"
+              class="text-sm"
+            />
+            <span class="text-xs text-slate-500"
+              >Các cột theo file mẫu; ngày giờ dạng 2026-11-07 14:30.</span
+            >
+            <label class="text-xs flex items-center gap-1"
+              >Khi trùng vụ nhưng khác số chết / thương:
+              <select
+                class="inp dupSel"
+                style="width: auto"
+                onchange="setDupPolicy(this.value)"
+              >
+                <option value="keep">giữ số liệu cũ</option>
+                <option value="update">cập nhật theo file mới</option>
+              </select></label
+            >
+          </div>
+          <p class="text-xs text-slate-500 mt-1">
+            Phần mềm tự rà soát: vụ mới được <b>thêm vào</b>; vụ đã có (cùng
+            thời gian, tuyến, lý trình) được <b>giữ nguyên bản cũ</b>, chỉ bổ
+            sung các ô còn trống; không xóa dữ liệu cũ. Hỗ trợ ngày giờ dạng
+            07/11/2026 14:30, 2026-11-07 14:30 hoặc số ngày của Excel; lý trình
+            dạng Km1205+500 hoặc tách 2 cột Km và m; tên tuyến QL1, QL.1, QL1A
+            đều được nhận về tên tuyến chuẩn.
+          </p>
+          <div id="impIncMsg" class="text-sm mt-2"></div>
+          <div id="impIncLog"></div>
+        </div>
+      

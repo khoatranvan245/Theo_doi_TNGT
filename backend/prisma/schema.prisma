@@ -1,0 +1,82 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  EMPLOYEE
+}
+
+model Incident {
+  id            String @id
+  datetime      String @default("")
+  route         String @default("")
+  routeType     String @default("")
+  km            Float  @default(0)
+  m             Float  @default(0)
+  lat           Float  @default(0)
+  lng           Float  @default(0)
+  level         String @default("")
+  deaths        Int    @default(0)
+  injured       Int    @default(0)
+  vehicles      String @default("")
+  roadCondition String @default("")
+  atgt          String @default("")
+  cause         String @default("")
+  office        String @default("")
+  narrative     String @default("")
+  createdAt     String @default("")
+  mgmt          String @default("")
+  project       String @default("")
+  company       String @default("")
+  src           String @default("")
+  period        String @default("")
+  periodLabel   String @default("")
+  side          String @default("")
+  shape         String @default("")
+  dense         Int    @default(0)
+  night         Int?
+  roadDamage    String @default("")
+  vehicleDamage String @default("")
+  police        String @default("")
+  assessment    String @default("")
+  province      String @default("")
+  sectionName   String @default("")
+  infraCause    String @default("")
+
+  @@index([route, datetime])
+}
+
+model ExcelImportState {
+  id        String   @id
+  data      Json
+  updatedAt DateTime @updatedAt
+}
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  name         String
+  passwordHash String
+  role         UserRole      @default(EMPLOYEE)
+  active       Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  sessions     AuthSession[]
+}
+
+model AuthSession {
+  tokenHash String   @id
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}

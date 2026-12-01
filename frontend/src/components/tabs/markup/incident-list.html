@@ -1,0 +1,50 @@
+
+        <div class="card">
+          <div class="flex flex-wrap justify-between items-center mb-2 gap-2">
+            <h2 class="font-bold">
+              Danh sách vụ TNGT
+              <span
+                id="listCount"
+                class="text-sm font-normal text-slate-500"
+              ></span>
+            </h2>
+            <div class="flex flex-wrap gap-2">
+              <select id="listClass" class="inp" style="width: auto">
+                <option value="">Mọi phân loại vị trí (Điều 14)</option>
+                <option value="bd">Điểm hay xảy ra TNGT</option>
+                <option value="pt">Điểm tiềm ẩn TNGT</option>
+                <option value="none">Chưa thuộc điểm nào</option>
+                <option value="excl">
+                  Loại khỏi phân loại (không do hạ tầng)
+                </option>
+              </select>
+              <select id="listKind" class="inp" style="width: auto">
+                <option value="">Mọi loại vụ</option>
+                <option value="death">TNGT có người chết</option>
+                <option value="inj">TNGT chỉ có người bị thương</option>
+                <option value="coll">Va chạm</option>
+              </select>
+              <input
+                id="listSearch"
+                class="inp"
+                placeholder="Tìm kiếm..."
+                style="width: 200px"
+              /><button class="btn green" onclick="exportIncidentsXlsx()">
+                Xuất Excel
+              </button>
+            </div>
+          </div>
+          <p class="text-xs text-slate-500 mb-2">
+            Mỗi vụ được phân loại theo Điều 14 Thông tư 41/2024/TT-BGTVT:
+            <b>loại vụ</b> (có người chết / chỉ có người bị thương / va chạm) và
+            <b>vị trí</b> của vụ thuộc điểm hay xảy ra TNGT, điểm tiềm ẩn TNGT
+            hay chưa thuộc điểm nào (quét {12 tháng gần nhất} trên từng đoạn
+            tuyến, kèm điều kiện đạt). Cột “Nguyên nhân do hạ tầng?” áp dụng
+            khoản 3 Điều 14: chọn “Không” thì vụ bị loại khỏi phân loại. Cột “Xử
+            lý” theo dõi trình tự xử lý theo Điều 15 cho điểm chứa vụ đó.
+          </p>
+          <div class="scroll" style="max-height: 640px">
+            <table class="t" id="listTable"></table>
+          </div>
+        </div>
+      

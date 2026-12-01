@@ -1,0 +1,292 @@
+
+    <script type="application/json" id="preloadRoutes">
+      []
+    </script>
+    <script type="application/json" id="preloadReports">
+      []
+    </script>
+    <div
+      id="regModal"
+      class="hidden fixed inset-0 z-[4000] flex items-start justify-center overflow-auto p-4"
+      style="background: rgba(15, 23, 42, 0.55)"
+    >
+      <div class="bg-white rounded-xl shadow-xl w-full max-w-3xl p-4 mt-6">
+        <h3 id="rmTitle" class="font-bold text-lg mb-3">
+          Sửa tuyến đường / đoạn tuyến
+        </h3>
+        <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
+          <div class="col-span-2 md:col-span-3">
+            <span class="lbl">Tên tuyến đường (hiển thị trong thống kê) *</span
+            ><input id="rm-route" class="inp" list="routeList" />
+          </div>
+          <div class="col-span-2">
+            <span class="lbl">Tuyến chung (Tên cao tốc / quốc lộ)</span
+            ><input id="rm-road" class="inp" />
+          </div>
+          <div>
+            <span class="lbl">Văn phòng QLĐB</span
+            ><select id="rm-office" class="inp">
+              <option>III.1</option>
+              <option>III.2</option>
+              <option>III.3</option>
+              <option>III.4</option>
+            </select>
+          </div>
+          <div class="col-span-2">
+            <span class="lbl">Hình thức quản lý</span
+            ><select id="rm-mgmt" class="inp">
+              <option>Quản lý trực tiếp</option>
+              <option>BOT / Nhà đầu tư / DN dự án</option>
+            </select>
+          </div>
+          <div class="col-span-2 md:col-span-1">
+            <span class="lbl">Tính vào chiều dài tuyến</span
+            ><select id="rm-main" class="inp">
+              <option value="1">Có (tuyến chính)</option>
+              <option value="0">Không (đường nhánh, nút giao)</option>
+            </select>
+          </div>
+          <div class="col-span-2 md:col-span-3">
+            <span class="lbl">Dự án / Nhà đầu tư / Doanh nghiệp dự án</span
+            ><input id="rm-project" class="inp" />
+          </div>
+          <div>
+            <span class="lbl">Lý trình từ (Km)</span
+            ><input id="rm-kmFrom" class="inp" inputmode="decimal" />
+          </div>
+          <div>
+            <span class="lbl">Lý trình đến (Km)</span
+            ><input id="rm-kmTo" class="inp" inputmode="decimal" />
+          </div>
+          <div>
+            <span class="lbl">Chiều dài (km)</span
+            ><input id="rm-len" class="inp" inputmode="decimal" />
+          </div>
+          <div class="col-span-2 md:col-span-3">
+            <span class="lbl">Tên đoạn / mô tả</span
+            ><input id="rm-label" class="inp" />
+          </div>
+          <div class="col-span-2 md:col-span-3">
+            <span class="lbl">Ghi chú</span
+            ><textarea id="rm-note" rows="2" class="inp"></textarea>
+          </div>
+        </div>
+        <label class="flex items-center gap-2 text-sm mt-3"
+          ><input type="checkbox" id="rm-apply" /> Áp dụng hình thức quản lý mới
+          cho các vụ TNGT đã nhập thuộc đoạn này</label
+        >
+        <p id="rm-info" class="text-xs text-slate-500 mt-1"></p>
+        <div class="flex gap-2 mt-4">
+          <button class="btn green" onclick="saveRegEdit()">Lưu thay đổi</button
+          ><button class="btn gray" onclick="closeRegEdit()">Hủy</button>
+        </div>
+      </div>
+    </div>
+    <div
+      id="handleModal"
+      class="hidden fixed inset-0 z-[4000] flex items-start justify-center overflow-auto p-4"
+      style="background: rgba(15, 23, 42, 0.55)"
+    >
+      <div class="bg-white rounded-xl shadow-xl w-full max-w-3xl p-4 mt-6">
+        <h3 class="font-bold text-lg">
+          Theo dõi xử lý (Điều 15 Thông tư 41/2024/TT-BGTVT)
+        </h3>
+        <p id="hm-title" class="text-sm font-semibold text-blue-900 mb-3"></p>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <span class="lbl">Trạng thái xử lý</span
+            ><select id="hm-status" class="inp"></select>
+          </div>
+          <div>
+            <span class="lbl">Lộ trình / thời hạn hoàn thành khắc phục</span
+            ><input type="date" id="hm-deadline" class="inp" />
+          </div>
+          <div class="col-span-2">
+            <span class="lbl">Đơn vị chịu trách nhiệm xử lý</span
+            ><input id="hm-resp" class="inp" />
+          </div>
+          <div class="col-span-2">
+            <span class="lbl"
+              >Kiến nghị của cơ quan công an, tổ chức, cá nhân (nếu có)</span
+            ><textarea id="hm-kn" rows="2" class="inp"></textarea>
+          </div>
+          <div class="col-span-2">
+            <span class="lbl">Đề xuất giải pháp khắc phục</span
+            ><textarea id="hm-solution" rows="3" class="inp"></textarea>
+          </div>
+          <div class="col-span-2">
+            <span class="lbl">Các bước thực hiện</span>
+            <div id="hm-steps" class="space-y-1"></div>
+          </div>
+          <div class="col-span-2">
+            <span class="lbl">Ghi chú</span
+            ><textarea id="hm-note" rows="2" class="inp"></textarea>
+          </div>
+        </div>
+        <div class="flex gap-2 mt-4">
+          <button class="btn green" onclick="saveHandle()">Lưu</button
+          ><button class="btn gray" onclick="closeHandle()">Hủy</button>
+        </div>
+      </div>
+    </div>
+    <div
+      id="incModal"
+      class="dxm"
+      onclick="if (event.target === this) closeInc();"
+    >
+      <div id="incModalBody"></div>
+    </div>
+    <div id="routeRowModal" class="dxm">
+      <div id="routeRowBody"></div>
+    </div>
+    <div id="rtwModal" class="dxm">
+      <div id="rtwBody" style="max-width: 700px"></div>
+    </div>
+    <div
+      id="rdModal"
+      class="dxm"
+      onclick="if (event.target === this) closeRd();"
+    >
+      <div id="rdBody" style="max-width: 640px"></div>
+    </div>
+    <div
+      id="routeFixModal"
+      class="dxm"
+      onclick="if (event.target === this) closeRouteFix();"
+    >
+      <div id="routeFixBody" style="max-width: 1100px"></div>
+    </div>
+    <div
+      id="toast"
+      class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-sm px-4 py-2 rounded-lg shadow-lg hidden z-[3000]"
+    ></div>
+
+    <script type="text/plain" id="gsSrc">
+      /**
+       * THEO DÕI TNGT - KHU QUẢN LÝ ĐƯỜNG BỘ III
+       * Google Apps Script làm REST API cho Google Sheets.
+       * Cách dùng: Mở Google Sheet > Tiện ích mở rộng > Apps Script > dán mã này > Triển khai > Ứng dụng web
+       *   (Thực thi dưới tên: Tôi; Quyền truy cập: Bất kỳ ai) > Sao chép URL dán vào phần Cài đặt của phần mềm.
+       *
+       * GET  ?action=incidents   -> JSON danh sách vụ TNGT
+       * GET  ?action=blackspots  -> JSON danh sách điểm hay xảy ra TNGT / điểm tiềm ẩn (12 tháng gần nhất)
+       * POST {action:'add', data:{...}} | {action:'bulk', data:[...]} | {action:'update', data:{...}}
+       *      {action:'delete', id:'...'} | {action:'replaceAll', data:[...]}
+       */
+      const SHEET_NAME = 'TNGT';
+      const HEADERS = ['id','datetime','route','routeType','km','m','lat','lng','level','deaths','injured',
+        'vehicles','roadCondition','atgt','cause','office','narrative','createdAt','mgmt','project',
+        'company','src','period','periodLabel','side','shape','dense','night','roadDamage','vehicleDamage','police','assessment','province','sectionName','infraCause'];
+      const BD_LABEL = 'Điểm hay xảy ra TNGT';
+      const CFG = {segLen:1, months:12, bdDeathCases:2, bdTotal:3, bdTotalDeath:1, bdInjOnly:4, ptCollision:5, ptDeath:1, ptInjMin:1, ptInfra:1};
+
+      function sheet_() {
+        const ss = SpreadsheetApp.getActiveSpreadsheet();
+        let sh = ss.getSheetByName(SHEET_NAME);
+        if (!sh) {
+          sh = ss.insertSheet(SHEET_NAME);
+          sh.appendRow(HEADERS);
+          sh.setFrozenRows(1);
+          sh.getRange('B:B').setNumberFormat('@');
+          sh.getRange('A:A').setNumberFormat('@');
+        }
+        sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
+        return sh;
+      }
+      function readAll_() {
+        const sh = sheet_();
+        const last = sh.getLastRow();
+        if (last < 2) return [];
+        const vals = sh.getRange(2, 1, last - 1, HEADERS.length).getValues();
+        return vals.filter(r => r[0] !== '').map(r => {
+          const o = {};
+          HEADERS.forEach((h, i) => { o[h] = r[i]; });
+          ['km','m','lat','lng','deaths','injured'].forEach(k => o[k] = Number(o[k]) || 0);
+          o.datetime = String(o.datetime);
+          return o;
+        });
+      }
+      function rowOf_(o) { return HEADERS.map(h => o[h] === undefined || o[h] === null ? '' : o[h]); }
+      function json_(obj) {
+        return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+      }
+      function kmVal_(i) { return Number(i.km) + Number(i.m) / 1000; }
+
+      function summarize_(route, items) {
+        const isTN = i => i.deaths > 0 || i.injured > 0;
+        const tn = items.filter(isTN).length, deathCases = items.filter(i => i.deaths > 0).length;
+        const injOnly = items.filter(i => i.deaths === 0 && i.injured > 0).length, collisions = items.filter(i => !isTN(i)).length;
+        const deaths = items.reduce((s, i) => s + i.deaths, 0), injured = items.reduce((s, i) => s + i.injured, 0);
+        const defect = items.some(i => i.infraCause === 'yes' || (i.atgt && i.atgt !== 'Đầy đủ') || i.roadCondition === 'Hư hỏng');
+        let type = '';
+        // Điều 14 Thông tư 41/2024/TT-BGTVT
+        if (deathCases >= CFG.bdDeathCases || (tn >= CFG.bdTotal && deathCases >= CFG.bdTotalDeath) || (tn >= CFG.bdInjOnly && deathCases === 0)) type = BD_LABEL;
+        else if (collisions >= CFG.ptCollision || deathCases >= CFG.ptDeath || (CFG.ptInjMin > 0 && injOnly >= CFG.ptInjMin && injOnly < CFG.bdInjOnly) || (CFG.ptInfra && defect)) type = 'Điểm tiềm ẩn';
+        const score = deaths * 5 + injured * 2 + tn * 3 + collisions + (type === BD_LABEL ? 5 : 0);
+        const kms = items.map(kmVal_);
+        return { route: route, type: type, cases: items.length, tn: tn, deathCases: deathCases, collisions: collisions, deaths: deaths, injured: injured, score: score,
+          kmFrom: Math.min.apply(null, kms), kmTo: Math.max.apply(null, kms),
+          alert: score >= 25 ? 'Rất cao' : score >= 14 ? 'Cao' : 'Trung bình',
+          ids: items.map(i => i.id), office: items[0].office };
+      }
+      function classify_(list) {
+        const now = new Date(), from = new Date(now); from.setMonth(from.getMonth() - CFG.months);
+        const win = list.filter(i => { if (i.infraCause === 'no') return false; const d = new Date(i.datetime); return d >= from && d <= now; });
+        const by = {};
+        win.forEach(i => (by[i.route] = by[i.route] || []).push(i));
+        const out = [], used = {};
+        Object.keys(by).forEach(r => {
+          const arr = by[r].sort((a, b) => kmVal_(a) - kmVal_(b));
+          const cands = arr.map(a => {
+            const k0 = kmVal_(a);
+            return summarize_(r, arr.filter(b => kmVal_(b) >= k0 && kmVal_(b) <= k0 + CFG.segLen + 1e-9));
+          }).filter(c => c.type).sort((a, b) => b.score - a.score);
+          cands.forEach(c => {
+            if (c.ids.some(id => used[id])) return;
+            c.ids.forEach(id => used[id] = 1);
+            out.push(c);
+          });
+        });
+        return out.sort((a, b) => b.score - a.score);
+      }
+
+      function doGet(e) {
+        const action = (e && e.parameter && e.parameter.action) || 'incidents';
+        const list = readAll_();
+        if (action === 'blackspots') return json_({ ok: true, data: classify_(list) });
+        return json_({ ok: true, data: list });
+      }
+      function doPost(e) {
+        const lock = LockService.getScriptLock();
+        lock.waitLock(20000);
+        try {
+          const body = JSON.parse(e.postData.contents);
+          const sh = sheet_();
+          if (body.action === 'add') {
+            body.data.createdAt = body.data.createdAt || new Date().toISOString();
+            sh.appendRow(rowOf_(body.data));
+          } else if (body.action === 'bulk') {
+            const rows = body.data.map(rowOf_);
+            if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, HEADERS.length).setValues(rows);
+          } else if (body.action === 'update') {
+            const ids = sh.getRange(1, 1, sh.getLastRow(), 1).getValues().map(r => String(r[0]));
+            const idx = ids.indexOf(String(body.data.id));
+            if (idx > 0) sh.getRange(idx + 1, 1, 1, HEADERS.length).setValues([rowOf_(body.data)]);
+          } else if (body.action === 'delete') {
+            const ids = sh.getRange(1, 1, sh.getLastRow(), 1).getValues().map(r => String(r[0]));
+            const idx = ids.indexOf(String(body.id));
+            if (idx > 0) sh.deleteRow(idx + 1);
+          } else if (body.action === 'replaceAll') {
+            if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, HEADERS.length).clearContent();
+            const rows = body.data.map(rowOf_);
+            if (rows.length) sh.getRange(2, 1, rows.length, HEADERS.length).setValues(rows);
+          }
+          return json_({ ok: true });
+        } catch (err) {
+          return json_({ ok: false, error: String(err) });
+        } finally {
+          lock.releaseLock();
+        }
+      }
+    </script>
+    

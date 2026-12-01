@@ -1,0 +1,65 @@
+
+        <div class="card">
+          <h2 class="font-bold mb-1">
+            Cập nhật số liệu TNGT hàng tháng từ file báo cáo của các Văn phòng
+          </h2>
+          <p class="text-sm text-slate-600 mb-3">
+            Các Văn phòng gửi báo cáo theo
+            <b>file mẫu “BC_TNGT_THÁNG_…”</b> (mỗi sheet là một kỳ báo cáo từ
+            ngày 12 tháng trước đến ngày 12 tháng này). Chọn file (có thể chọn
+            nhiều file): phần mềm tự đọc Văn phòng, kỳ báo cáo, từng vụ TNGT
+            (thời gian, lý trình, tuyến đường, người chết/bị thương, phương
+            tiện, nguyên nhân…), tự phân loại
+            <b>đoạn Văn phòng quản lý trực tiếp</b> (mục A) và
+            <b>đoạn BOT / Doanh nghiệp dự án</b> (mục B, kèm tên doanh nghiệp),
+            rồi cập nhật toàn bộ Dashboard, bản đồ, điểm hay xảy ra TNGT, so
+            sánh cùng kỳ và báo cáo. Khi cập nhật, phần mềm tự
+            <b>rà soát và gộp</b>: vụ mới được thêm vào, vụ đã có (cùng thời
+            gian, tuyến, lý trình) được <b>giữ nguyên bản cũ</b> và chỉ bổ sung
+            các ô còn trống; không xóa số liệu cũ, nạp lại cùng file không làm
+            trùng.
+          </p>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="lbl" style="display: inline; margin: 0"
+              >Văn phòng (nếu file không ghi rõ):</span
+            >
+            <select id="mOffice" class="inp" style="width: auto">
+              <option value="">Tự nhận từ file</option>
+              <option>III.1</option>
+              <option>III.2</option>
+              <option>III.3</option>
+              <option>III.4</option>
+            </select>
+            <input
+              type="file"
+              id="impMonthly"
+              accept=".xlsx,.xls"
+              multiple
+              class="text-sm"
+            />
+            <label class="text-xs flex items-center gap-1"
+              >Khi trùng vụ nhưng khác số chết / thương:
+              <select
+                class="inp dupSel"
+                style="width: auto"
+                onchange="setDupPolicy(this.value)"
+              >
+                <option value="keep">giữ số liệu cũ</option>
+                <option value="update">cập nhật theo file mới</option>
+              </select></label
+            >
+            <span id="monthlyMsg" class="text-sm"></span>
+          </div>
+          <div id="importLog" class="mt-3"></div>
+        </div>
+        <div class="card mt-3">
+          <h3 class="font-bold mb-2">Các kỳ báo cáo đã cập nhật</h3>
+          <div class="overflow-auto" style="max-height: 420px">
+            <table class="t" id="reportList"></table>
+          </div>
+          <p class="text-xs text-slate-500 mt-2">
+            “Đối chiếu tổng” so sánh số vụ, người chết, người bị thương mà phần
+            mềm đọc được với các ô tổng trong chính file báo cáo.
+          </p>
+        </div>
+      
