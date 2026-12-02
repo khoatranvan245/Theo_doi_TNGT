@@ -8493,7 +8493,7 @@
         const r = await fetch(
           window.TNGT_API_URL("?action=" + encodeURIComponent(action)),
           { credentials: "include" },
-        });
+        );
         const j = await r.json();
         if (!r.ok || !j.ok) throw new Error(j.error || `Lỗi API (${r.status})`);
         return j.data;
@@ -8521,7 +8521,7 @@
           const response = await fetch(
             window.TNGT_API_URL("?action=users"),
             { credentials: "include" },
-          });
+          );
           const result = await response.json();
           if (!response.ok || !result.ok) {
             throw new Error(result.error || `Lỗi API (${response.status})`);
