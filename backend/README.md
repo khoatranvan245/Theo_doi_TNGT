@@ -5,7 +5,7 @@ Backend Node.js + Express + Prisma, dùng PostgreSQL. API tương thích với c
 ## Cấu trúc
 
 - `src/server.js`: nạp cấu hình môi trường và khởi động server.
-- `src/app.js`: cấu hình Express, API router và phục vụ frontend production.
+- `src/app.js`: cấu hình Express và API router.
 - `src/routes/`: khai báo endpoint.
 - `src/controllers/`: ánh xạ request/response cho API.
 - `src/services/`: nghiệp vụ xác thực, vụ TNGT, dữ liệu Excel và điểm đen.
@@ -43,7 +43,7 @@ npm install
 npm run dev
 ```
 
-Mở URL Vite hiển thị trong terminal và nhập `/api` trong phần cài đặt trang. Khi triển khai production, chạy `npm run build` trong `frontend`, sau đó mở backend tại `http://localhost:3000`; Express sẽ phục vụ `frontend/dist`. Dữ liệu đang lưu cục bộ trên trình duyệt chưa tự được đưa lên backend; hãy sao lưu trước khi đẩy toàn bộ dữ liệu.
+Mở URL Vite hiển thị trong terminal và nhập `/api` trong phần cài đặt trang. Khi chạy production trên Vercel, hai service được cấu hình tại `vercel.json`: frontend phục vụ mọi đường dẫn ngoài `/api`, còn backend nhận `/api` và `/api/*`. Cấu hình `DATABASE_URL` cùng thông tin bootstrap admin (nếu cần) trong Environment Variables của Vercel. Dữ liệu đang lưu cục bộ trên trình duyệt chưa tự được đưa lên backend; hãy sao lưu trước khi đẩy toàn bộ dữ liệu.
 
 ## API
 

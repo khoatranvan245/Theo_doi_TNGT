@@ -13,4 +13,4 @@ npm run dev
 
 Open the Vite URL printed in the terminal. In another terminal, run the backend from `..\backend` with `npm start`.
 
-For production, run `npm run build`; the Express backend serves the generated `dist` directory.
+For production on Vercel, the root `vercel.json` deploys this Vite app as the `frontend` service and routes all non-`/api` paths to it. Requests to `/api` are routed to the separate `backend` service.
