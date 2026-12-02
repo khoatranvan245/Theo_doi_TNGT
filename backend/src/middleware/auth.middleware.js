@@ -7,10 +7,11 @@ import {
 export const SESSION_COOKIE = "tngt_session";
 
 export function sessionCookieOptions() {
+  const crossOrigin = Boolean(process.env.FRONTEND_ORIGIN);
   return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "strict",
+    secure: process.env.NODE_ENV === "production" || crossOrigin,
+    sameSite: crossOrigin ? "none" : "strict",
     path: "/api",
     maxAge: SESSION_TTL_MS,
   };

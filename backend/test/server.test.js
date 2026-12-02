@@ -60,7 +60,7 @@ test("authenticated sessions gate reads and ADMIN role gates every write action"
   assert.match(schema, /model AuthSession\s*{/);
   assert.match(controller, /action === "session"/);
   assert.match(controller, /response\.cookie\(SESSION_COOKIE, result\.token/);
-  assert.match(middleware, /sameSite: "strict"/);
+  assert.match(middleware, /sameSite: crossOrigin \? "none" : "strict"/);
   assert.match(middleware, /response\.status\(401\)/);
   assert.match(middleware, /request\.authSession\.user\.role !== "ADMIN"/);
   assert.match(routes, /router\.get\("\/", loadOptionalSession, requireApiReadAccess/);
@@ -78,4 +78,44 @@ test("backend entry point bootstraps the admin and starts the Express applicatio
   assert.match(entry, /app\.listen\(port, host/);
   assert.match(app, /apiRouter/);
   assert.match(app, /errorHandler/);
+});
+
+test("configured frontend origin receives credentialed CORS and cross-origin session cookies", async () => {
+  const previousFrontendOrigin = process.env.FRONTEND_ORIGIN;
+  process.env.FRONTEND_ORIGIN = "https://frontend.example";
+  const { default: app } = await import("../src/app.js");
+  const { sessionCookieOptions } = await import("../src/middleware/auth.middleware.js");
+  const server = app.listen(0, "127.0.0.1");
+
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const address = server.address();
+    const response = await fetch(`http://127.0.0.1:${address.port}/api`, {
+      method: "OPTIONS",
+      headers: { Origin: "https://frontend.example" },
+    });
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get("access-control-allow-origin"), "https://frontend.example");
+    assert.equal(response.headers.get("access-control-allow-credentials"), "true");
+
+    const denied = await fetch(`http://127.0.0.1:${address.port}/api`, {
+      method: "OPTIONS",
+      headers: { Origin: "https://other.example" },
+    });
+    assert.equal(denied.status, 403);
+    assert.equal(sessionCookieOptions().sameSite, "none");
+    assert.equal(sessionCookieOptions().secure, true);
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+    if (previousFrontendOrigin === undefined) {
+      delete process.env.FRONTEND_ORIGIN;
+    } else {
+      process.env.FRONTEND_ORIGIN = previousFrontendOrigin;
+    }
+  }
 });

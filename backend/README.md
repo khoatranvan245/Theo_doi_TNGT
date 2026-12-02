@@ -61,4 +61,6 @@ Mở URL Vite hiển thị trong terminal và nhập `/api` trong phần cài đ
 
 `DATABASE_URL` trong `backend\.env` cấu hình kết nối PostgreSQL. Có thể mở Prisma Studio bằng `npm run db:studio`.
 
+Nếu frontend và backend triển khai ở hai origin khác nhau, đặt `FRONTEND_ORIGIN` trong Environment Variables của backend trên Vercel bằng origin đầy đủ của frontend (ví dụ `https://ten-frontend.vercel.app`, không thêm `/`). Backend chỉ cho phép origin này gọi API; cookie đăng nhập được cấu hình cho request khác origin.
+
 URL backend mặc định là `/api`. Các vụ TNGT, lịch sử báo cáo tháng, danh sách DNDA và dữ liệu tuyến nạp từ Excel được lưu trong PostgreSQL; nếu backend không kết nối, thao tác nhập Excel sẽ báo lỗi thay vì chỉ lưu trong trình duyệt.

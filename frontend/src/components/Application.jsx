@@ -52,7 +52,7 @@ export default function Application() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api?action=session", { credentials: "same-origin" })
+    fetch(window.TNGT_API_URL("?action=session"), { credentials: "include" })
       .then(async (response) => {
         const result = await response.json();
         if (!response.ok || !result.ok) {
@@ -114,9 +114,9 @@ export default function Application() {
     setLoginBusy(true);
     setLoginError("");
     try {
-      const response = await fetch("/api", {
+      const response = await fetch(window.TNGT_API_URL(), {
         method: "POST",
-        credentials: "same-origin",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "login", data: login }),
       });
@@ -136,9 +136,9 @@ export default function Application() {
   async function logout() {
     setLogoutError("");
     try {
-      const response = await fetch("/api", {
+      const response = await fetch(window.TNGT_API_URL(), {
         method: "POST",
-        credentials: "same-origin",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "logout" }),
       });

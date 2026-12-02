@@ -8479,9 +8479,9 @@
         if (!IS_ADMIN) {
           throw new Error("Tài khoản Employee chỉ có quyền xem dữ liệu");
         }
-        const r = await fetch("/api", {
+        const r = await fetch(window.TNGT_API_URL(), {
           method: "POST",
-          credentials: "same-origin",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         });
@@ -8490,17 +8490,18 @@
         return j;
       }
       async function gsGet(action) {
-        const r = await fetch("/api?action=" + encodeURIComponent(action), {
-          credentials: "same-origin",
+        const r = await fetch(
+          window.TNGT_API_URL("?action=" + encodeURIComponent(action)),
+          { credentials: "include" },
         });
         const j = await r.json();
         if (!r.ok || !j.ok) throw new Error(j.error || `Lỗi API (${r.status})`);
         return j.data;
       }
       async function accountApi(body) {
-        const response = await fetch("/api", {
+        const response = await fetch(window.TNGT_API_URL(), {
           method: "POST",
-          credentials: "same-origin",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         });
@@ -8517,8 +8518,9 @@
       }
       async function loadUserAccounts() {
         try {
-          const response = await fetch("/api?action=users", {
-            credentials: "same-origin",
+          const response = await fetch(
+            window.TNGT_API_URL("?action=users"),
+            { credentials: "include" },
           });
           const result = await response.json();
           if (!response.ok || !result.ok) {
