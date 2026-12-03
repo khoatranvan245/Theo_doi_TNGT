@@ -58,7 +58,8 @@
         "clearDemo", "clearReg", "clearRouteData", "delIncident",
         "delReg", "delReport", "delRoadDash", "delRouteDash", "delRouteRow",
         "delRouteSheet", "deleteReport", "editIncident", "editRoadDash",
-        "editRouteDash", "editRouteRow", "importIncidentsFile",
+        "editRouteDash", "editRouteRow", "editImportError", "saveImportError",
+        "importIncidentsFile",
         "importMonthlySheets", "importRouteSheets", "openHandle",
         "openRegEdit", "openRouteFix", "openRouteWipe", "openWipeAll",
         "pushAllToSheets", "reloadPreloadBtn", "resetCfg", "restoreDeletedRows",
@@ -4973,9 +4974,14 @@
               errs.push({
                 sheet: sheetName,
                 row: r0 + r + 1,
+                kind: "narrative",
+                rawRow: row.slice(),
+                sourceAoA: aoa,
+                sourceIndex: r,
+                narrativeContext: { idx, r0, fileOffice: ctx.fileOffice },
                 msg:
                   "có lý trình nhưng không tìm thấy ngày giờ trong dòng này: “" +
-                  esc(story.slice(0, 60)) +
+                  story.slice(0, 60) +
                   "…”",
               });
             continue;
@@ -5002,6 +5008,11 @@
             errs.push({
               sheet: sheetName,
               row: r0 + r + 1,
+              kind: "narrative",
+              rawRow: row.slice(),
+              sourceAoA: aoa,
+              sourceIndex: r,
+              narrativeContext: { idx, r0, fileOffice: ctx.fileOffice },
               msg: "không xác định được tuyến đường (cần ghi QL1, QL.14G… hoặc có dòng tiêu đề tuyến phía trên)",
             });
             continue;
@@ -5123,8 +5134,123 @@
           `Đã gán “${raw}” → “${target}” cho ${n} vụ; các lần nhập sau sẽ tự nhận`,
         );
       }
+      let activeIncidentImport = null;
+      let incidentImportEditIndex = -1;
+      function parseStructuredIncidentRow(R, cols, context) {
+        const g = (k) => (cols[k] === undefined ? "" : R[cols[k]]),
+          rawRoute = g("route"),
+          rawDt = cols.datetime !== undefined ? g("datetime") : g("date"),
+          rawKm =
+            cols.km !== undefined && String(g("km")).trim() !== ""
+              ? g("km")
+              : g("kmm");
+        if (
+          String(rawRoute).trim() === "" &&
+          String(rawKm).trim() === "" &&
+          String(rawDt).trim() === ""
+        )
+          return { skip: true };
+        const route = canonRoute(rawRoute, context.idx);
+        if (!route || isJunkRoute(route))
+          return {
+            error: !route
+              ? "thiếu tên tuyến đường"
+              : `“${String(rawRoute).slice(0, 30)}” không phải tên tuyến đường`,
+          };
+        let dt = parseXlDate(rawDt);
+        if (!dt)
+          return {
+            error: `ngày giờ không đọc được: “${String(rawDt).slice(0, 40)}” (cần dạng 07/11/2026 14:30, 2026-11-07 14:30 hoặc số ngày của Excel)`,
+          };
+        if (!dt.hasTime && cols.time !== undefined) {
+          const tt = parseXlTime(g("time"));
+          if (tt) {
+            dt = {
+              iso: dt.iso.slice(0, 11) + pad(tt[0]) + ":" + pad(tt[1]),
+              hasTime: true,
+            };
+          }
+        }
+        const noTime = !dt.hasTime,
+          kmv = parseKmCell(rawKm, g("m"));
+        if (!kmv.ok)
+          return {
+            noTime,
+            error: `lý trình không đọc được: “${String(rawKm).slice(0, 30)}” (cần dạng Km1205+500, 1205+500 hoặc tách 2 cột Km và m)`,
+          };
+        const deaths = toInt(g("deaths")),
+          injured = toInt(g("injured"));
+        let lat = parseFloat(String(g("lat")).replace(",", ".")),
+          lng = parseFloat(String(g("lng")).replace(",", "."));
+        if (!isFinite(lat)) lat = 0;
+        if (!isFinite(lng)) lng = 0;
+        if (lat > 100 && lng < 30 && lng > 0) {
+          const z = lat;
+          lat = lng;
+          lng = z;
+        }
+        if (!okLL(lat, lng)) {
+          lat = 0;
+          lng = 0;
+        }
+        const kv = kmv.km + kmv.m / 1000;
+        let office = normOffice(g("office"));
+        if (!office) {
+          const rg = regLookup(route, null, kv);
+          office = (rg && rg.office) || context.fileOffice || "";
+        }
+        let noCoord = false;
+        if (!lat) {
+          const p = computeCoords(route, kmv.km, kmv.m);
+          if (p) {
+            lat = +p[0].toFixed(6);
+            lng = +p[1].toFixed(6);
+          } else noCoord = true;
+        }
+        const rtx = norm(g("routeType")),
+          rtype = /cao toc/.test(rtx)
+            ? "Cao tốc"
+            : rtx
+              ? "QL"
+              : /^ct/i.test(route)
+                ? "Cao tốc"
+                : "QL",
+          ic = norm(g("infraCause")),
+          infra = /^khong/.test(ic) ? "no" : /^co/.test(ic) ? "yes" : "";
+        return {
+          noTime,
+          noOffice: !office,
+          noCoord,
+          item: {
+            id: uid(),
+            createdAt: new Date().toISOString(),
+            datetime: dt.iso,
+            route,
+            routeType: rtype,
+            km: kmv.km,
+            m: kmv.m,
+            lat,
+            lng,
+            level: normLevel(g("level"), deaths, injured),
+            deaths,
+            injured,
+            vehicles: cs(g("vehicles")),
+            roadCondition: cs(g("roadCondition")),
+            atgt: cs(g("atgt")),
+            cause: cs(g("cause")),
+            office,
+            mgmt: normMg(g("mgmt")),
+            project: cs(g("project")),
+            infraCause: infra,
+            narrative: cs(g("narrative")),
+            _row: context.row,
+            _sheet: context.sheet,
+          },
+        };
+      }
       async function importIncidentsFile(f, ids) {
         ids = ids || { msg: "impIncMsg", log: "impIncLog" };
+        activeIncidentImport = null;
         const msg = $(ids.msg),
           log0 = ids.log ? $(ids.log) : null,
           logSet = (h) => {
@@ -5191,121 +5317,34 @@
           for (let r = hd.row + 1; r < aoa.length; r++) {
             const R = aoa[r] || [];
             if (R.every((c) => String(c ?? "").trim() === "")) continue;
-            const g = (k) => (cols[k] === undefined ? "" : R[cols[k]]),
-              xr = r0 + r + 1,
-              bad = (t) => errs.push({ sheet: nm, row: xr, msg: t });
-            const rawRoute = g("route"),
-              rawDt = cols.datetime !== undefined ? g("datetime") : g("date"),
-              rawKm =
-                cols.km !== undefined && String(g("km")).trim() !== ""
-                  ? g("km")
-                  : g("kmm");
-            if (
-              String(rawRoute).trim() === "" &&
-              String(rawKm).trim() === "" &&
-              String(rawDt).trim() === ""
-            )
-              continue; // dòng ghi chú / tổng cộng
+            const xr = r0 + r + 1,
+              parsed = parseStructuredIncidentRow(R, cols, {
+                idx,
+                fileOffice,
+                row: xr,
+                sheet: nm,
+              });
+            if (parsed.skip) continue;
             total++;
-            const route = canonRoute(rawRoute, idx);
-            if (!route || isJunkRoute(route)) {
-              bad(
-                !route
-                  ? "thiếu tên tuyến đường"
-                  : "“" +
-                      esc(String(rawRoute).slice(0, 30)) +
-                      "” không phải tên tuyến đường",
-              );
+            if (parsed.noTime) noTime++;
+            if (parsed.error) {
+              errs.push({
+                sheet: nm,
+                row: xr,
+                msg: parsed.error,
+                kind: "tabular",
+                rawRow: R.slice(),
+                headers: (aoa[hd.row] || []).slice(),
+                cols,
+                sourceIndex: r,
+                fileOffice,
+                routeIndex: idx,
+              });
               continue;
             }
-            let dt = parseXlDate(rawDt);
-            if (!dt) {
-              bad(
-                `ngày giờ không đọc được: “${esc(String(rawDt).slice(0, 40))}” (cần dạng 07/11/2026 14:30, 2026-11-07 14:30 hoặc số ngày của Excel)`,
-              );
-              continue;
-            }
-            if (!dt.hasTime && cols.time !== undefined) {
-              const tt = parseXlTime(g("time"));
-              if (tt) {
-                dt = {
-                  iso: dt.iso.slice(0, 11) + pad(tt[0]) + ":" + pad(tt[1]),
-                  hasTime: true,
-                };
-              }
-            }
-            if (!dt.hasTime) noTime++;
-            const kmv = parseKmCell(rawKm, g("m"));
-            if (!kmv.ok) {
-              bad(
-                `lý trình không đọc được: “${esc(String(rawKm).slice(0, 30))}” (cần dạng Km1205+500, 1205+500 hoặc tách 2 cột Km và m)`,
-              );
-              continue;
-            }
-            const deaths = toInt(g("deaths")),
-              injured = toInt(g("injured"));
-            let lat = parseFloat(String(g("lat")).replace(",", ".")),
-              lng = parseFloat(String(g("lng")).replace(",", "."));
-            if (!isFinite(lat)) lat = 0;
-            if (!isFinite(lng)) lng = 0;
-            if (lat > 100 && lng < 30 && lng > 0) {
-              const z = lat;
-              lat = lng;
-              lng = z;
-            }
-            if (!okLL(lat, lng)) {
-              lat = 0;
-              lng = 0;
-            }
-            const kv = kmv.km + kmv.m / 1000;
-            let office = normOffice(g("office"));
-            if (!office) {
-              const rg = regLookup(route, null, kv);
-              office = (rg && rg.office) || fileOffice || "";
-            }
-            if (!office) noOffice++;
-            if (!lat) {
-              const p = computeCoords(route, kmv.km, kmv.m);
-              if (p) {
-                lat = +p[0].toFixed(6);
-                lng = +p[1].toFixed(6);
-              } else noCoord++;
-            }
-            const rtx = norm(g("routeType")),
-              rtype = /cao toc/.test(rtx)
-                ? "Cao tốc"
-                : rtx
-                  ? "QL"
-                  : /^ct/i.test(route)
-                    ? "Cao tốc"
-                    : "QL";
-            const ic = norm(g("infraCause")),
-              infra = /^khong/.test(ic) ? "no" : /^co/.test(ic) ? "yes" : "";
-            batch.push({
-              id: uid(),
-              createdAt: new Date().toISOString(),
-              datetime: dt.iso,
-              route,
-              routeType: rtype,
-              km: kmv.km,
-              m: kmv.m,
-              lat,
-              lng,
-              level: normLevel(g("level"), deaths, injured),
-              deaths,
-              injured,
-              vehicles: cs(g("vehicles")),
-              roadCondition: cs(g("roadCondition")),
-              atgt: cs(g("atgt")),
-              cause: cs(g("cause")),
-              office,
-              mgmt: normMg(g("mgmt")),
-              project: cs(g("project")),
-              infraCause: infra,
-              narrative: cs(g("narrative")),
-              _row: xr,
-              _sheet: nm,
-            });
+            if (parsed.noOffice) noOffice++;
+            if (parsed.noCoord) noCoord++;
+            batch.push(parsed.item);
             ok++;
           }
           sheetInfo.push(
@@ -5385,7 +5424,7 @@
           anyAdded = mr.added.length + monthlyAdded,
           G = { A: 0, B: 0, U: 0 };
         mr.added.forEach((i) => G[groupOf(i)]++);
-        msg.innerHTML = `<div class="text-green-700">Đọc ${total} dòng dữ liệu: <b>thêm mới ${mr.added.length}</b> vụ${monthlySheets.length ? ` (+${monthlyAdded} vụ từ báo cáo tháng mẫu Văn phòng)` : ""}${mr.added.length ? ` (Nhóm A ${G.A} · Nhóm B ${G.B}${G.U ? ` · chưa phân loại ${G.U}` : ""})` : ""} · <b>cập nhật ${upd}</b> vụ theo file mới · trùng giữ bản cũ <b>${kept}</b> vụ${mr.filled ? ` (bổ sung ô còn trống cho ${mr.filled} vụ)` : ""}${inFile.length ? ` · <b>${inFile.length}</b> dòng trùng ngay trong file (chỉ lấy dòng đầu)` : ""}${errs.length ? ` · <span class="text-red-700"><b>${errs.length}</b> dòng lỗi định dạng (đã bỏ qua)</span>` : ""}.</div><div class="text-xs text-slate-600 mt-1">${sheetInfo.join("<br>")}<br>Đã lưu dữ liệu và làm mới Tổng quan, Danh sách vụ, Bản đồ, Điểm hay xảy ra TNGT.</div>`;
+        msg.innerHTML = `<div class="text-green-700">Đọc ${total} dòng dữ liệu: <b>thêm mới ${mr.added.length}</b> vụ${monthlySheets.length ? ` (+${monthlyAdded} vụ từ báo cáo tháng mẫu Văn phòng)` : ""}${mr.added.length ? ` (Nhóm A ${G.A} · Nhóm B ${G.B}${G.U ? ` · chưa phân loại ${G.U}` : ""})` : ""} · <b>cập nhật ${upd}</b> vụ theo file mới · trùng giữ bản cũ <b>${kept}</b> vụ${mr.filled ? ` (bổ sung ô còn trống cho ${mr.filled} vụ)` : ""}${inFile.length ? ` · <b>${inFile.length}</b> dòng trùng ngay trong file (chỉ lấy dòng đầu)` : ""}<span id="impIncErrorSummary">${errs.length ? ` · <span class="text-red-700"><b>${errs.length}</b> dòng lỗi định dạng (đã bỏ qua)</span>` : ""}</span>.</div><div class="text-xs text-slate-600 mt-1">${sheetInfo.join("<br>")}<br>Đã lưu dữ liệu và làm mới Tổng quan, Danh sách vụ, Bản đồ, Điểm hay xảy ra TNGT.</div>`;
         const knownRt = new Set(
             S.routeReg.flatMap((r) => [
               rk(renameRoute(r.road || "")),
@@ -5423,18 +5462,18 @@
           noOffice ? `${noOffice} vụ chưa xác định được Văn phòng QLĐB` : "",
           noTime ? `${noTime} vụ không có giờ (mặc định 00:00)` : "",
         ].filter(Boolean);
-        logSet(
-          (errs.length
-            ? `<details class="mt-1" open><summary class="cursor-pointer text-xs text-red-700 font-semibold">${errs.length} dòng lỗi định dạng – bấm để xem chi tiết</summary><table class="t mt-1"><tr><th>Sheet</th><th>Dòng Excel</th><th>Lỗi</th></tr>${errs
+        const errorListHtml = () =>
+          errs.length
+            ? `<details class="mt-1" open><summary class="cursor-pointer text-xs text-red-700 font-semibold">${errs.length} dòng lỗi định dạng – bấm để xem chi tiết</summary><table class="t mt-1"><tr><th>Sheet</th><th>Dòng Excel</th><th>Lỗi</th><th></th></tr>${errs
                 .slice(0, 200)
                 .map(
-                  (e) =>
-                    `<tr><td>${esc(e.sheet)}</td><td class="text-center">${e.row}</td><td>${e.msg}</td></tr>`,
+                  (e, k) =>
+                    `<tr><td>${esc(e.sheet)}</td><td class="text-center">${e.row}</td><td>${esc(e.msg)}</td><td><button class="btn orange" onclick="editImportError(${k})">Xem / sửa dòng</button></td></tr>`,
                 )
-                .join(
-                  "",
-                )}</table>${errs.length > 200 ? `<div class="text-xs text-slate-500">… và ${errs.length - 200} dòng lỗi khác</div>` : ""}</details>`
-            : "") +
+                .join("")}</table>${errs.length > 200 ? `<div class="text-xs text-slate-500">… và ${errs.length - 200} dòng lỗi khác</div>` : ""}</details>`
+            : "";
+        logSet(
+          `<div id="incidentImportErrors">${errorListHtml()}</div>` +
             (inFile.length
               ? `<details class="mt-1"><summary class="cursor-pointer text-xs text-amber-800 font-semibold">${inFile.length} dòng trùng ngay trong file – bấm để xem</summary><table class="t mt-1"><tr><th>Sheet</th><th>Dòng Excel</th><th>Trùng với dòng</th><th>Ghi chú</th></tr>${inFile
                   .slice(0, 100)
@@ -5450,10 +5489,123 @@
               : "") +
             conflictHtml(mr),
         );
+        activeIncidentImport = {
+          errors: errs,
+          repaired: 0,
+          summaryEl:
+            ids.msg === "impIncMsg" ? $("impIncErrorSummary") : null,
+          refresh() {
+            const errorList = $("incidentImportErrors"),
+              summary = this.summaryEl;
+            if (errorList) errorList.innerHTML = errorListHtml();
+            if (summary)
+              summary.innerHTML = errs.length
+                ? ` · <span class="text-red-700"><b>${errs.length}</b> dòng lỗi định dạng còn lại</span> · <span class="text-teal-700">đã sửa ${this.repaired} dòng</span>`
+                : ` · <span class="text-teal-700">đã sửa và nhập ${this.repaired} dòng lỗi định dạng</span>`;
+          },
+        };
         toast(
           `Đã gộp ${total} dòng: thêm mới ${anyAdded}, cập nhật ${upd}, trùng ${kept}${errs.length ? `, lỗi ${errs.length}` : ""}`,
         );
         return { mr, errs, total };
+      }
+      function editImportError(index) {
+        const error = activeIncidentImport?.errors[index];
+        if (!error) return;
+        incidentImportEditIndex = index;
+        const rawRow = error.rawRow || [],
+          headers = error.headers || [],
+          count = Math.max(rawRow.length, headers.length),
+          fields = Array.from({ length: count }, (_, c) => {
+            const value = String(rawRow[c] ?? ""),
+              label = headers[c] || `Cột ${c + 1}`,
+            control =
+              value.length > 100 || value.includes("\n")
+                ? `<textarea class="inp" id="ir_${c}" rows="2">${esc(value)}</textarea>`
+                : `<input class="inp" id="ir_${c}" value="${esc(value)}">`;
+            return `<div><span class="lbl">${esc(label)}</span>${control}</div>`;
+          }).join("");
+        $("importErrorBody").innerHTML =
+          `<div class="bg-white rounded-xl shadow-xl w-full p-4 mt-6"><div class="flex justify-between items-start gap-2 mb-2"><h3 class="font-bold">Xem / sửa dòng Excel bị lỗi</h3><button class="btn gray" onclick="closeImportError()">Đóng</button></div>
+    <p class="text-sm text-slate-600 mb-2">Sheet “${esc(error.sheet)}”, dòng ${error.row}. Chỉnh các ô bên dưới rồi bấm “Kiểm tra và nhập dòng”. Thao tác chỉ sửa dữ liệu đang đọc trong trình duyệt, không thay đổi file gốc.</p>
+    <p class="text-sm text-red-700 mb-2">${esc(error.msg)}</p>
+    <div id="importErrorValidation" class="text-sm text-red-700 mb-2"></div>
+    <div class="grid md:grid-cols-2 gap-2 max-h-[60vh] overflow-auto">${fields || '<p class="text-sm text-slate-500">Dòng này không có ô dữ liệu để sửa.</p>'}</div>
+    <div class="flex gap-2 mt-3"><button class="btn green" onclick="saveImportError()">Kiểm tra và nhập dòng</button><button class="btn gray" onclick="closeImportError()">Hủy</button></div></div>`;
+        $("importErrorModal").classList.add("on");
+      }
+      function closeImportError() {
+        $("importErrorModal").classList.remove("on");
+        incidentImportEditIndex = -1;
+      }
+      async function saveImportError() {
+        const state = activeIncidentImport,
+          error = state?.errors[incidentImportEditIndex];
+        if (!error) return;
+        const rawRow = error.rawRow || [],
+          headers = error.headers || [],
+          count = Math.max(rawRow.length, headers.length),
+          row = Array.from({ length: count }, (_, c) =>
+            $(`ir_${c}`) ? $(`ir_${c}`).value : String(rawRow[c] ?? ""),
+          );
+        error.rawRow = row;
+        let item = null,
+          validation = "";
+        if (error.kind === "tabular") {
+          const parsed = parseStructuredIncidentRow(row, error.cols, {
+            idx: error.routeIndex,
+            fileOffice: error.fileOffice,
+            row: error.row,
+            sheet: error.sheet,
+          });
+          item = parsed.item || null;
+          validation =
+            parsed.error ||
+            (parsed.skip ? "Dòng hiện không có dữ liệu vụ TNGT." : "");
+        } else if (error.kind === "narrative") {
+          error.sourceAoA[error.sourceIndex] = row;
+          const parsed = parseNarrativeSheet(
+            error.sourceAoA,
+            error.sheet,
+            error.narrativeContext,
+          );
+          item = parsed.items.find((candidate) => candidate._row === error.row);
+          validation =
+            item ? "" : parsed.errs.find((candidate) => candidate.row === error.row)?.msg ||
+              "Dòng này chưa được nhận diện là một vụ TNGT hợp lệ.";
+        }
+        if (!item || validation) {
+          $("importErrorValidation").textContent =
+            validation || "Không thể đọc dòng này; hãy kiểm tra lại nội dung.";
+          return;
+        }
+        delete item._row;
+        delete item._sheet;
+        const merged = mergeIncidents([item]);
+        try {
+          await saveInc();
+        } catch (error) {
+          $("importErrorValidation").textContent =
+            "Không lưu được dữ liệu đã sửa: " + error.message;
+          return;
+        }
+        applyCompanies();
+        populateFilters();
+        renderAll();
+        try {
+          if (typeof mapObj !== "undefined" && mapObj) renderMap();
+        } catch (error) {
+          console.warn("Làm mới bản đồ:", error);
+        }
+        state.errors.splice(incidentImportEditIndex, 1);
+        state.repaired++;
+        state.refresh();
+        closeImportError();
+        toast(
+          merged.added.length
+            ? `Đã sửa và nhập dòng ${error.row} trong sheet “${error.sheet}”`
+            : `Dòng ${error.row} đã hợp lệ nhưng trùng vụ đã có; dữ liệu được gộp`,
+        );
       }
       $("impInc").addEventListener("change", async (e) => {
         const f = e.target.files[0];
