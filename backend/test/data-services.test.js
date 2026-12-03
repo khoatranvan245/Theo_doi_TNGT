@@ -4,6 +4,7 @@ import {
   incidentData,
   incidentList,
   responseIncident,
+  clearIncidents,
 } from "../src/services/incident.service.js";
 import { excelImportData } from "../src/services/excel.service.js";
 
@@ -19,6 +20,23 @@ test("incident service retains defaults and validates numeric and night fields",
     () => incidentList([{ id: "duplicate" }, { id: "duplicate" }]),
     /bị lặp/,
   );
+});
+
+test("clearing incidents deletes every row from the incident table", async () => {
+  let deleteManyArgs;
+  const prisma = {
+    incident: {
+      deleteMany: async (...args) => {
+        deleteManyArgs = args;
+        return { count: 3 };
+      },
+    },
+  };
+
+  const result = await clearIncidents(prisma);
+
+  assert.deepEqual(deleteManyArgs, []);
+  assert.deepEqual(result, { count: 3 });
 });
 
 test("Excel service supplies empty defaults and validates persisted data shape", () => {

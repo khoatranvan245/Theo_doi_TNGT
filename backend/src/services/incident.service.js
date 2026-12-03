@@ -114,3 +114,7 @@ export async function deleteIncident(prisma, id) {
   }
   await prisma.incident.deleteMany({ where: { id } });
 }
+
+export async function clearIncidents(prisma) {
+  return prisma.incident.deleteMany();
+}

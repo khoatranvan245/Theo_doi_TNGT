@@ -10,6 +10,7 @@ import {
 import { classifyBlackspots } from "../services/blackspot.service.js";
 import {
   addIncident,
+  clearIncidents,
   deleteIncident,
   listIncidents,
   saveIncidentList,
@@ -102,6 +103,8 @@ export async function postAction(request, response) {
     }
   } else if (action === "delete") {
     await deleteIncident(prisma, id);
+  } else if (action === "clearIncidents") {
+    await clearIncidents(prisma);
   } else {
     return response.status(400).json({ ok: false, error: "Action không hợp lệ" });
   }

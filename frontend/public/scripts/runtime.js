@@ -4032,16 +4032,24 @@
         renderAll();
         toast("Đã xóa dữ liệu mẫu");
       }
-      function wipeAll() {
+      async function wipeAll() {
         if (
           !confirm(
-            "Xóa TOÀN BỘ vụ TNGT trên trình duyệt này? (Không ảnh hưởng backend)",
+            "Xóa TOÀN BỘ vụ TNGT trong database? Thao tác này không thể hoàn tác.",
           )
         )
           return;
-        S.incidents = [];
-        saveInc();
-        renderAll();
+        try {
+          if (!backendConnected) await loadBackendData();
+          const count = S.incidents.length;
+          await backendWriteQueue.catch(() => {});
+          await gsPost({ action: "clearIncidents" });
+          S.incidents = [];
+          renderAll();
+          toast(`Đã xóa ${count} vụ TNGT khỏi database.`);
+        } catch (error) {
+          toast(`Không thể xóa dữ liệu vụ TNGT: ${error.message}`);
+        }
       }
 
       /* ============ EXCEL VỤ TNGT ============ */
@@ -5108,6 +5116,20 @@
         });
         return rt ? "routes" : "";
       }
+      function isNarrativeIncidentSheet(aoa, name) {
+        const incidentTerms =
+          /\b(tai nan giao thong|tai nan|tngt|va cham|tu vong|so nguoi chet|bi thuong|dien bien)\b/;
+        if (incidentTerms.test(norm(name))) return true;
+        if (
+          aoa.some((row) =>
+            row.some((cell) => incidentTerms.test(norm(String(cell ?? "")))),
+          )
+        ) {
+          return true;
+        }
+        const columns = narHeader(aoa);
+        return columns.deaths !== undefined || columns.injured !== undefined;
+      }
 
       /** Gán tên tuyến trong file về tuyến có trong danh mục (nhớ cho các lần nhập sau) */
       let __unmatched = [];
@@ -5271,7 +5293,11 @@
           noCoord = 0,
           noOffice = 0,
           noTime = 0;
-        wb.SheetNames.forEach((nm) => {
+        wb.SheetNames.forEach((nm, sheetIndex) => {
+          if (wb.Workbook?.Sheets?.[sheetIndex]?.Hidden) {
+            sheetInfo.push(`Sheet “${esc(nm)}”: bỏ qua vì đang ẩn`);
+            return;
+          }
           const ws = wb.Sheets[nm],
             aoa = XLSX.utils.sheet_to_json(ws, {
               header: 1,
@@ -5294,6 +5320,12 @@
           }
           const hd = detectIncHeader(aoa);
           if (!hd) {
+            if (!isNarrativeIncidentSheet(aoa, nm)) {
+              sheetInfo.push(
+                `Sheet “${esc(nm)}”: bỏ qua vì không nhận diện được nội dung vụ TNGT`,
+              );
+              return;
+            }
             const nr = parseNarrativeSheet(aoa, nm, { idx, r0, fileOffice });
             nr.items.forEach((o) => {
               batch.push(o);

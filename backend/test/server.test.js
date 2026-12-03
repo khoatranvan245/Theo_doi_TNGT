@@ -65,7 +65,7 @@ test("authenticated sessions gate reads and ADMIN role gates every write action"
   assert.match(middleware, /request\.authSession\.user\.role !== "ADMIN"/);
   assert.match(routes, /router\.get\("\/", loadOptionalSession, requireApiReadAccess/);
   assert.match(routes, /router\.post\("\/", parseTextJsonBody, requireApiWriteAccess/);
-  for (const action of ["createUser", "updateUser", "deleteUser", "importExcel", "replaceAll"]) {
+  for (const action of ["createUser", "updateUser", "deleteUser", "importExcel", "replaceAll", "clearIncidents"]) {
     assert.ok(controller.includes(`action === "${action}"`), `${action} remains routed`);
   }
 });
