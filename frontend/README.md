@@ -6,7 +6,7 @@ The API endpoint is configured with `VITE_API_URL` in `frontend/.env`. It defaul
 
 The TNGT tabs are separate React page components under `src/components/tabs`, each with its own markup fragment. Shared shell markup and styles are split into their own components/assets. Existing DOM-based behavior remains in `public/scripts/runtime.js`; application state has not yet been converted to React state. Excel imports require the backend and save incidents, monthly report metadata, companies, and route sheets to PostgreSQL.
 
-The application requires a backend login. Admin accounts can manage users in **Cài đặt → Quản lý tài khoản**; employee accounts have read-only access. Configure the initial admin credentials in `backend\.env` as described in the backend README.
+The application requires a backend login. The **Quản trị viên** role can manage users in **Cài đặt → Quản lý tài khoản**; the **Khách** role has read-only access. Configure the initial administrator credentials in `backend\.env` as described in the backend README.
 
 ```powershell
 npm install

@@ -8684,8 +8684,8 @@
                 <td><input class="inp" data-field="email" type="email" value="${esc(user.email)}" required></td>
                 <td><input class="inp" data-field="name" value="${esc(user.name)}" maxlength="120" required></td>
                 <td><select class="inp" data-field="role" ${user.id === CURRENT_USER.id ? "disabled" : ""}>
-                  <option value="EMPLOYEE" ${user.role === "EMPLOYEE" ? "selected" : ""}>Employee</option>
-                  <option value="ADMIN" ${user.role === "ADMIN" ? "selected" : ""}>Admin</option>
+                  <option value="EMPLOYEE" ${user.role === "EMPLOYEE" ? "selected" : ""}>Khách</option>
+                  <option value="ADMIN" ${user.role === "ADMIN" ? "selected" : ""}>Quản trị viên</option>
                 </select></td>
                 <td><select class="inp" data-field="active" ${user.id === CURRENT_USER.id ? "disabled" : ""}>
                   <option value="true" ${user.active ? "selected" : ""}>Hoạt động</option>
