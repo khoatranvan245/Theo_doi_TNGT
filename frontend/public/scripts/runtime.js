@@ -4456,12 +4456,9 @@
         );
         if (!s) return "";
         const k = rk(s),
-          al = (S.settings.routeAlias || {})[k];
-        if (al) return al;
-        if (idx.has(k)) return idx.get(k);
-        const ns = norm(s);
+          ns = norm(s);
         const q = ns.match(
-          /^(?:ql|quoc\s*lo)\s*\.?\s*(\d+)\s*([a-z]?)(?![a-z0-9])/,
+          /^(?:ql|quoc\s*lo)\s*\.?\s*(\d+)([a-z]?)(?![a-z0-9])/,
         );
         if (q) {
           const n = q[1],
@@ -4477,6 +4474,9 @@
           for (const c of ["ct" + ct[1], "ct0" + ct[1]])
             if (idx.has(c)) return idx.get(c);
         }
+        const al = (S.settings.routeAlias || {})[k];
+        if (al) return al;
+        if (idx.has(k)) return idx.get(k);
         return s;
       }
       const toInt = (v) => {
@@ -4830,17 +4830,19 @@
       /** Nhận tên tuyến từ một đoạn chữ ngắn: QL1, Quốc lộ 14G, HCM, TSĐ, cao tốc… (khớp về tên chuẩn trong danh mục tuyến) */
       function resolveRouteLoose(text, idx) {
         const t = String(text || "")
+          .normalize("NFKC")
+          .replace(/[\u200B-\u200D\u2060\uFEFF]/g, "")
           .replace(/\s+/g, " ")
           .replace(/[:;,.\s]+$/, "")
           .trim();
         if (!t) return null;
         const n = norm(t);
-        const al = (S.settings.routeAlias || {})[rk(t)];
-        if (al) return al;
         const q = n.match(
-          /(?:^|[^a-z0-9])(?:ql|quoc lo)\s*\.?\s*(\d+)\s*([a-z]?)(?![a-z0-9])/,
+          /(?:^|[^a-z0-9])(?:ql|quoc lo)\s*\.?\s*(\d+)([a-z]?)(?![a-z0-9])/,
         );
         if (q) return canonRoute("QL." + q[1] + q[2].toUpperCase(), idx);
+        const al = (S.settings.routeAlias || {})[rk(t)];
+        if (al) return al;
         const k = rk(t);
         if (idx.has(k)) return idx.get(k);
         const find = (re) => {
@@ -4998,17 +5000,29 @@
           // tuyến đường
           let route = null;
           for (let i = 0; i < Math.min(cells.length, 6) && !route; i++) {
-            if (i === si || cells[i].length > 45) continue;
-            route = resolveRouteLoose(cells[i], idx);
+            if (
+              i === si ||
+              cells[i].length > 45 ||
+              isJunkRoute(cells[i])
+            ) {
+              continue;
+            }
+            const candidate = resolveRouteLoose(cells[i], idx);
+            if (candidate && !isJunkRoute(candidate)) route = candidate;
           }
-          if (!route && ctxRoad)
-            route =
+          if (!route && ctxRoad) {
+            const candidate =
               resolveRouteLoose(ctxRoad, idx) ||
               ctxRoad.replace(/[:;,.\s]+$/, "");
+            if (!isJunkRoute(candidate)) route = candidate;
+          }
           if (!route) {
-            const q =
-              story.match(/(?:QL|Quốc lộ)\s*\.?\s*\d+[A-Za-z]?/i) ||
-              all.match(/(?:QL|Quốc lộ)\s*\.?\s*\d+[A-Za-z]?/i);
+            const routeText = `${story} ${all}`
+                .normalize("NFKC")
+                .replace(/[\u200B-\u200D\u2060\uFEFF]/g, ""),
+              q = routeText.match(
+                /(?:^|[^a-z0-9])(?:ql|quoc\s*lo)\s*[.-]?\s*\d+[a-z]?/i,
+              );
             route = q ? resolveRouteLoose(q[0], idx) : null;
           }
           if (route && isJunkRoute(route)) route = null;
