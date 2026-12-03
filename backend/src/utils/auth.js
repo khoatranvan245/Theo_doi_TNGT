@@ -9,7 +9,7 @@ import { InputError } from "./errors.js";
 
 const scrypt = promisify(scryptCallback);
 const PASSWORD_BYTES = 64;
-const PASSWORD_MIN_LENGTH = 12;
+const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_MAX_BYTES = 1024;
 const SALT_BYTES = 16;
 
@@ -28,7 +28,7 @@ export function validatePassword(value) {
     [...value].length < PASSWORD_MIN_LENGTH ||
     Buffer.byteLength(value) > PASSWORD_MAX_BYTES
   ) {
-    throw new InputError("Mật khẩu phải có ít nhất 12 ký tự và không vượt quá 1024 byte");
+    throw new InputError("Mật khẩu phải có ít nhất 8 ký tự và không vượt quá 1024 byte");
   }
   return value;
 }

@@ -8691,7 +8691,7 @@
                   <option value="true" ${user.active ? "selected" : ""}>Hoạt động</option>
                   <option value="false" ${!user.active ? "selected" : ""}>Đã khóa</option>
                 </select></td>
-                <td><input class="inp" data-field="password" type="password" minlength="12" maxlength="1024" autocomplete="new-password" placeholder="Bỏ trống để giữ nguyên"></td>
+                <td><input class="inp" data-field="password" type="password" minlength="8" maxlength="1024" autocomplete="new-password" placeholder="Bỏ trống để giữ nguyên"></td>
                 <td class="whitespace-nowrap">
                   <button type="button" class="btn green" data-account-action="save">Lưu</button>
                   <button type="button" class="btn red" data-account-action="delete" ${user.id === CURRENT_USER.id ? "disabled" : ""}>Xóa</button>

@@ -31,7 +31,7 @@ npx prisma migrate deploy
 npm start
 ```
 
-`ADMIN_EMAIL` và `ADMIN_PASSWORD` tạo admin đầu tiên khi khởi động; mật khẩu phải có ít nhất 12 ký tự. Không có mật khẩu mặc định. Sau khi đã có admin hoạt động, có thể bỏ hai biến bootstrap này; chúng không tự đổi mật khẩu tài khoản hiện có. Admin tạo tài khoản và chọn vai trò trong tab **Cài đặt → Quản lý tài khoản**.
+`ADMIN_EMAIL` và `ADMIN_PASSWORD` tạo admin đầu tiên khi khởi động; mật khẩu phải có ít nhất 8 ký tự. Không có mật khẩu mặc định. Sau khi đã có admin hoạt động, có thể bỏ hai biến bootstrap này; chúng không tự đổi mật khẩu tài khoản hiện có. Admin tạo tài khoản và chọn vai trò trong tab **Cài đặt → Quản lý tài khoản**.
 
 Không đưa `.env` hoặc chuỗi kết nối database lên Git. Mặc định server chỉ lắng nghe `127.0.0.1`. Khi triển khai công khai, dùng HTTPS và đặt `NODE_ENV=production` để bật cookie `Secure`.
 

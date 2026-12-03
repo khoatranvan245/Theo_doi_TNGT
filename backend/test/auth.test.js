@@ -49,9 +49,18 @@ test("user account input normalizes email and enforces role and password", () =>
         name: "X",
         email: "x@example.com",
         role: "EMPLOYEE",
-        password: "short",
+        password: "1234567",
       }),
-    /12 ký tự/,
+    /8 ký tự/,
+  );
+  assert.equal(
+    userAccountInput({
+      name: "X",
+      email: "x@example.com",
+      role: "EMPLOYEE",
+      password: "12345678",
+    }).password,
+    "12345678",
   );
 });
 
