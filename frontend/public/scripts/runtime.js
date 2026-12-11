@@ -6305,13 +6305,12 @@
           saveInc();
         }
         LS.set("tngt_preload_ver", PRELOAD_VER);
-        LS.set("tngt_route_wipe", "20261127");
         closeRouteWipe();
         populateFilters();
         renderAll();
         renderRoutes();
         renderReg();
-        renderRouteWipeBanner();
+        renderRouteWipeRestoreButton();
         toast(
           `Đã xóa thông tin tuyến đường: ${n.sheets} sheet, ${n.reg} đoạn danh mục, ${n.comp} DNDA${incToo ? "; tên tuyến trong các vụ TNGT" : ""}. Có thể nạp lại số liệu tuyến mới.`,
         );
@@ -6357,26 +6356,15 @@
         renderAll();
         renderRoutes();
         renderReg();
-        renderRouteWipeBanner();
+        renderRouteWipeRestoreButton();
         toast("Đã khôi phục thông tin tuyến đường");
       }
-      function renderRouteWipeBanner() {
-        const el = $("rtwBanner"),
-          btn = $("rtwRestoreBtn");
+      function renderRouteWipeRestoreButton() {
+        const btn = $("rtwRestoreBtn");
         if (btn)
           btn.style.display = LS.get("tngt_route_trash", 0)
             ? "inline-block"
             : "none";
-        if (!el) return;
-        const has =
-          S.routeReg.length || S.routeSheets.length || S.companies.length;
-        if (LS.get("tngt_route_wipe", "") === "20261127" || !has) {
-          el.style.display = "none";
-          el.innerHTML = "";
-          return;
-        }
-        el.style.display = "block";
-        el.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2"><div class="text-sm"><b>Xóa thông tin tuyến đường để cập nhật lại:</b> trong máy này đang có số liệu tuyến của các Văn phòng. Bấm nút bên cạnh để xóa toàn bộ (giữ lại các vụ TNGT; có thùng rác để khôi phục).</div><div class="flex gap-2"><button class="btn red" onclick="openRouteWipe()">Xóa thông tin tuyến đường…</button><button class="btn gray" onclick="LS.set('tngt_route_wipe','20261127');renderRouteWipeBanner()">Để sau</button></div></div>`;
       }
       function reloadPreloadBtn() {
         let n = 0;
@@ -8837,7 +8825,6 @@
         S.reports = excelData.reports;
         S.companies = excelData.companies || [];
         backendConnected = true;
-        updateSync();
       }
       async function withExcelImport(operation, messageId) {
         if (!backendConnected) await loadBackendData();
@@ -8956,23 +8943,9 @@
         a.download = "sao_luu_TNGT_" + ymdS(d) + ".json";
         a.click();
         LS.set("tngt_last_backup", Date.now());
-        renderBackupBanner();
         toast(
           `Đã sao lưu ${S.incidents.length} vụ TNGT cùng danh mục tuyến, báo cáo tháng, DNDA và hồ sơ xử lý`,
         );
-      }
-      function renderBackupBanner() {
-        const el = $("bkBanner");
-        if (!el) return;
-        const t = +LS.get("tngt_last_backup", 0),
-          days = t ? Math.floor((Date.now() - t) / 864e5) : null;
-        if (!S.incidents.filter((i) => !i.demo).length || (t && days < 7)) {
-          el.innerHTML = "";
-          el.style.display = "none";
-          return;
-        }
-        el.style.display = "block";
-        el.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2"><div class="text-sm"><b>Nhắc sao lưu:</b> dữ liệu đang lưu trong trình duyệt của máy này. ${t ? `Lần sao lưu gần nhất cách đây <b>${days} ngày</b>.` : "Chưa có bản sao lưu nào."}</div><button class="btn orange" onclick="backupJSON()">Sao lưu ngay</button></div>`;
       }
       $("restoreFile").addEventListener("change", async (e) => {
         const f = e.target.files[0];
@@ -9062,7 +9035,6 @@
         });
         S.settings.cfg.segLen = S.settings.cfg.segLen === 0.5 ? 0.5 : 1;
         LS.set("tngt_settings", S.settings);
-        updateSync();
         renderAll();
         toast("Đã lưu cài đặt");
       }
@@ -9075,14 +9047,6 @@
         renderAll();
         toast("Đã khôi phục tiêu chí mặc định");
       }
-      function updateSync() {
-        $("syncState").textContent = S.settings.gsUrl
-          ? backendConnected
-            ? "● Đã kết nối backend"
-            : "○ Chưa kết nối backend"
-          : "○ Chưa cấu hình backend";
-      }
-
       /* ============ ĐIỀU HƯỚNG ============ */
       const TABS = [
         ["dash", "Tổng quan"],
@@ -9128,9 +9092,8 @@
         renderDash();
         renderRouteFixBanner();
         renderDashX();
-        renderBackupBanner();
         renderWipeBanner();
-        renderRouteWipeBanner();
+        renderRouteWipeRestoreButton();
         renderGroupPanel();
         renderYoY();
         renderList();
@@ -10206,7 +10169,6 @@
         $("gsCode").value = $("gsSrc").textContent.trim();
         initForm();
         loadSettingsForm();
-        updateSync();
         setDupPolicy(S.settings.dupPolicy);
         renderRoutes();
         renderReg();
