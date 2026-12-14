@@ -78,3 +78,15 @@ test("settings page omits backend and legacy compatibility sections", async () =
   );
   assert.match(runtime, /window\.TNGT_API_URL/);
 });
+
+test("incident list collapses long narratives with an expand toggle", async () => {
+  const runtime = await readFile(
+    new URL("../public/scripts/runtime.js", import.meta.url),
+    "utf8",
+  );
+
+  assert.match(runtime, /expandableNarrative = narrative\.length > 180/);
+  assert.match(runtime, /max-height:4\.5em;overflow:hidden;/);
+  assert.match(runtime, /function toggleListNarrative\(button\)/);
+  assert.match(runtime, /button\.textContent = expanded \? "Thu gọn" : "Hiện thêm"/);
+});

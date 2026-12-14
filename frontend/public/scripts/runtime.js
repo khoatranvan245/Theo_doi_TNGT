@@ -3389,17 +3389,27 @@
               .map(({ i, c }, x) => {
                 const k = incKind(i),
                   s = c.spot,
-                  h = s ? findHandling(s) : null;
+                  h = s ? findHandling(s) : null,
+                  narrative = i.narrative || autoNarrative(i),
+                  expandableNarrative = narrative.length > 180;
                 return (
                   `<tr><td>${x + 1}</td><td>${fmtDT(i.datetime)}</td><td>${esc(i.route)}</td><td>${fmtKm(i.km, i.m)}</td><td>${i.lat ? (+i.lat).toFixed(4) + ", " + (+i.lng).toFixed(4) : ""}</td><td><span class="badge" style="background:${KIND_COLOR[k]}">${k}</span></td><td>${lvBadge(i.level)}</td><td>${i.deaths}</td><td>${i.injured}</td><td>${esc(i.vehicles)}</td><td>${esc(i.roadCondition)}</td><td>${esc(i.atgt)}</td><td>${esc(i.cause)}</td><td>${esc(i.office)}</td><td style="min-width:130px">${mgCell(i)}</td>` +
                   `<td style="min-width:230px"><span class="badge" style="background:${CLASS_COLOR[c.code]}">${esc(c.label)}</span>${s ? `<div class="text-[11px] text-slate-500 mt-1">${fmtKmV(s.kmFrom)} – ${fmtKmV(Math.max(s.kmTo, s.kmFrom))}: ${esc(s.rules.join("; "))}</div>` : ""}</td>` +
                   `<td><select class="inp" style="padding:1px 4px;min-width:130px" onchange="setInfra('${i.id}',this.value)"><option value="" ${!i.infraCause ? "selected" : ""}>Chưa xác định</option><option value="yes" ${i.infraCause === "yes" ? "selected" : ""}>Có – do hạ tầng</option><option value="no" ${i.infraCause === "no" ? "selected" : ""}>Không – loại khỏi phân loại</option></select></td>` +
                   `<td style="min-width:150px">${s ? `${statusBadge(h)}<div class="mt-1"><button class="text-blue-700 underline font-semibold" onclick="openHandle(${c.k})">Xử lý / hồ sơ</button></div>` : '<span class="text-xs text-slate-400">Chưa thuộc điểm cần xử lý</span>'}</td>` +
-                  `<td style="min-width:260px">${esc(i.narrative || autoNarrative(i))}</td><td class="whitespace-nowrap"><button class="text-blue-700 underline" onclick="editIncident('${i.id}')">Sửa</button> <button class="text-red-700 underline" onclick="delIncident('${i.id}')">Xóa</button></td></tr>`
+                  `<td style="min-width:260px;max-width:360px"><div style="white-space:normal;overflow-wrap:anywhere;${expandableNarrative ? "max-height:4.5em;overflow:hidden;" : ""}">${esc(narrative)}</div>${expandableNarrative ? '<button class="text-blue-700 underline text-xs font-semibold mt-1" onclick="toggleListNarrative(this)">Hiện thêm</button>' : ""}</td><td class="whitespace-nowrap"><button class="text-blue-700 underline" onclick="editIncident('${i.id}')">Sửa</button> <button class="text-red-700 underline" onclick="delIncident('${i.id}')">Xóa</button></td></tr>`
                 );
               })
               .join("") ||
           '<tr><td colspan="20" class="text-center p-4 text-slate-400">Không có dữ liệu</td></tr>';
+      }
+      function toggleListNarrative(button) {
+        const content = button.previousElementSibling;
+        const expanded = button.dataset.expanded !== "true";
+        content.style.maxHeight = expanded ? "none" : "4.5em";
+        content.style.overflow = expanded ? "visible" : "hidden";
+        button.dataset.expanded = String(expanded);
+        button.textContent = expanded ? "Thu gọn" : "Hiện thêm";
       }
       const CFG_KEYS = [
         "segLen",
