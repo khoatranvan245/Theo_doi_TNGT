@@ -5718,11 +5718,7 @@
         const f = e.target.files[0];
         if (!f) return;
         try {
-          await withExcelImport(
-            () => importIncidentsFile(f),
-            "impIncMsg",
-            true,
-          );
+          await withExcelImport(() => importIncidentsFile(f), true);
         } catch (err) {
           console.error(err);
           $("impIncMsg").innerHTML =
@@ -6107,7 +6103,7 @@
               });
             }
             return importRouteSheets(f.name, sheets, $("impOffice").value);
-          }, "routeMsg");
+          });
         } catch (err) {
           $("routeMsg").innerHTML =
             '<span class="text-red-700">Lỗi khi nhập file: ' +
@@ -8898,11 +8894,7 @@
         S.companies = excelData.companies || [];
         backendConnected = true;
       }
-      async function withExcelImport(
-        operation,
-        messageId,
-        employeeIncidentImport = false,
-      ) {
+      async function withExcelImport(operation, employeeIncidentImport = false) {
         if (IS_EMPLOYEE && !employeeIncidentImport) {
           throw new Error(
             "Nhân viên chỉ được nhập vụ TNGT bằng biểu mẫu hoặc Excel.",
@@ -8949,13 +8941,7 @@
               },
             });
           }
-          const message = $(messageId);
-          if (message) {
-            message.insertAdjacentHTML(
-              "beforeend",
-              ' <span class="text-green-700">Đã lưu dữ liệu Excel vào database.</span>',
-            );
-          }
+          alert("Đã lưu dữ liệu Excel vào cơ sở dữ liệu thành công.");
           return result;
         } catch (error) {
           restore();
@@ -10183,7 +10169,7 @@
         });
         $("impMonthly").addEventListener("change", async (e) => {
           try {
-            await withExcelImport(() => onMonthlyFile(e), "monthlyMsg");
+            await withExcelImport(() => onMonthlyFile(e));
           } catch (err) {
             $("monthlyMsg").innerHTML =
               '<span class="text-red-700">Lỗi lưu vào database: ' +
