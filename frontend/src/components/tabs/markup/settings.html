@@ -1,5 +1,5 @@
 
-        <div class="grid md:grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 gap-3">
           <div class="card">
             <h2 class="font-bold mb-2">Thông tin báo cáo</h2>
             <div class="space-y-2">
@@ -164,68 +164,23 @@
               </button>
             </div>
           </div>
-          <div class="card">
-            <h2 class="font-bold mb-2">Kết nối Backend Node.js</h2>
-            <div>
-              <span class="lbl">URL API backend</span
-              ><input
-                id="s-gsUrl"
-                class="inp"
-                value="/api"
-                disabled
-              />
-            </div>
-            <div class="flex flex-wrap gap-2 mt-2">
-              <button class="btn" onclick="saveSettings()">Lưu URL</button>
-              <button class="btn green" onclick="pullFromSheets()">
-                Tải dữ liệu từ backend
-              </button>
-              <button class="btn orange" onclick="pushAllToSheets()">
-                Đẩy toàn bộ lên backend
-              </button>
-              <button class="btn gray" onclick="pullBlack()">
-                Xem điểm hay xảy ra TNGT từ backend (JSON)
-              </button>
-            </div>
-            <p class="text-xs text-slate-500 mt-2">
-              Ứng dụng luôn dùng API Node.js /api để áp dụng đăng nhập và phân quyền.
-              Dữ liệu TNGT, báo cáo tháng và số liệu tuyến nạp từ Excel được lưu
-              trong database. Nếu backend không kết nối, file sẽ không được nhập.
-            </p>
-            <pre
-              id="gsOut"
-              class="bg-slate-50 border rounded p-2 text-xs max-h-40 overflow-auto mt-2 hidden"
-            ></pre>
-            <h3 class="font-bold mt-4 mb-1">Tiện ích tương thích cũ</h3>
-            <div class="flex gap-2 mb-1">
-              <button class="btn gray" onclick="copyGS()">Sao chép mã</button
-              ><button class="btn gray" onclick="downloadGS()">
-                Tải Code.gs
-              </button>
-            </div>
-            <textarea
-              id="gsCode"
-              class="inp font-mono"
-              rows="10"
-              readonly
-              style="font-size: 11px"
-            ></textarea>
-            <h3 class="font-bold mt-4 mb-1">Dữ liệu</h3>
-            <div class="flex flex-wrap gap-2">
-              <button class="btn gray" onclick="backupJSON()">
-                Sao lưu (JSON)
-              </button>
-              <label class="btn gray cursor-pointer"
-                >Phục hồi (JSON)<input
-                  type="file"
-                  id="restoreFile"
-                  accept=".json"
-                  class="hidden"
-              /></label>
-              <button class="btn red" onclick="wipeAll()">
-                Xóa toàn bộ vụ TNGT
-              </button>
-            </div>
+        </div>
+        <div class="card mt-3">
+          <h2 class="font-bold mb-2">Dữ liệu</h2>
+          <div class="flex flex-wrap gap-2">
+            <button class="btn gray" onclick="backupJSON()">
+              Sao lưu (JSON)
+            </button>
+            <label class="btn gray cursor-pointer"
+              >Phục hồi (JSON)<input
+                type="file"
+                id="restoreFile"
+                accept=".json"
+                class="hidden"
+            /></label>
+            <button class="btn red" onclick="wipeAll()">
+              Xóa toàn bộ vụ TNGT
+            </button>
           </div>
         </div>
         <div class="card mt-3">

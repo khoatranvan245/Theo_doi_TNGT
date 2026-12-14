@@ -62,7 +62,7 @@
         "importIncidentsFile",
         "importMonthlySheets", "importRouteSheets", "openHandle",
         "openRegEdit", "openRouteFix", "openRouteWipe", "openWipeAll",
-        "pushAllToSheets", "reloadPreloadBtn", "resetCfg", "restoreDeletedRows",
+        "reloadPreloadBtn", "resetCfg", "restoreDeletedRows",
         "routeWipe", "routeWipeRestore", "saveHandle", "saveIncident", "saveRegEdit",
         "saveRouteRow", "saveSettings", "setDupPolicy", "setHeader", "setInfra",
         "setMap", "setReg", "setSegLen", "setHandling", "wipeAll", "wipeAllData",
@@ -6877,12 +6877,12 @@
     <label class="flex gap-2 items-start"><input type="checkbox" id="wRoute" checked> <span>Số liệu tuyến đường và Danh mục tuyến (<b>${S.routeReg.length}</b> đoạn, <b>${S.routeSheets.length}</b> sheet)</span></label>
     <label class="flex gap-2 items-start"><input type="checkbox" id="wHandling" checked> <span>Hồ sơ xử lý điểm hay xảy ra TNGT (<b>${S.handling.length}</b> hồ sơ)</span></label>
     <label class="flex gap-2 items-start"><input type="checkbox" id="wRules" checked> <span>Các lựa chọn đã ghi nhớ (gán tên tuyến, quy tắc đối chiếu, sheet đã xóa)</span></label>
-    <label class="flex gap-2 items-start"><input type="checkbox" id="wSet"> <span>Cả phần Cài đặt (tên đơn vị, số công văn, ngưỡng điểm hay xảy ra TNGT, URL backend) – đưa về mặc định</span></label>
+    <label class="flex gap-2 items-start"><input type="checkbox" id="wSet"> <span>Cả phần Cài đặt (tên đơn vị, số công văn, ngưỡng điểm hay xảy ra TNGT) – đưa về mặc định</span></label>
     <label class="flex gap-2 items-start"><input type="checkbox" id="wBackup" checked> <span>Tự tải bản sao lưu (.json) trước khi xóa</span></label></div>
    ${S.settings.gsUrl ? '<p class="text-xs text-amber-800 mt-2">Đang kết nối backend: xóa ở đây <b>không xóa</b> dữ liệu trên backend; lần ghi đồng bộ tiếp theo có thể ghi đè dữ liệu.</p>' : ""}
    <p class="text-sm mt-3">Gõ chữ <b>XÓA</b> để xác nhận: <input id="wipeConfirm" class="inp" style="width:120px;display:inline-block" autocomplete="off"></p>
    <div class="mt-3 flex gap-2"><button class="btn red" onclick="wipeAllData()">Xóa dữ liệu đã chọn</button><button class="btn gray" onclick="closeWipeAll()">Hủy</button></div>
-   <p class="text-xs text-slate-500 mt-2">Sau khi xóa: nạp lại số liệu tuyến ở tab “Tuyến đường (Excel)” (hoặc nạp file số liệu tuyến mới), rồi nhập vụ TNGT / báo cáo tháng mới.</p>`;
+   <p class="text-xs text-slate-500 mt-2">Sau khi xóa: nạp file số liệu tuyến mới ở tab “Tuyến đường (Excel)”, rồi nhập vụ TNGT / báo cáo tháng mới.</p>`;
         $("wipeModal").classList.add("on");
       }
       function closeWipeAll() {
@@ -7242,7 +7242,7 @@
         }
         const nInc = is.reduce((s, x) => s + x.n, 0);
         el.style.display = "block";
-        el.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2"><div class="text-sm">${empty.length ? `<div><b>⚠ Văn phòng ${esc(empty.join(", "))} chưa có số liệu tuyến trong Danh mục tuyến</b> – tên tuyến ở các bảng bên dưới đang lấy theo dữ liệu vụ, chưa theo số liệu tuyến. Hãy nạp file số liệu tuyến của Văn phòng (tab “Tuyến đường (Excel)”) hoặc bấm “Nạp lại số liệu tuyến có sẵn”.</div>` : ""}${
+        el.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2"><div class="text-sm">${empty.length ? `<div><b>⚠ Văn phòng ${esc(empty.join(", "))} chưa có số liệu tuyến trong Danh mục tuyến</b> – tên tuyến ở các bảng bên dưới đang lấy theo dữ liệu vụ, chưa theo số liệu tuyến. Hãy nạp file số liệu tuyến của Văn phòng trong tab “Tuyến đường (Excel)”.</div>` : ""}${
           is.length
             ? `<div><b>⚠ ${is.length} tên tuyến (${nInc} vụ) chưa khớp Danh mục tuyến</b> nên chưa phân loại được Quản lý trực tiếp / BOT: ${is
                 .slice(0, 6)
@@ -8873,54 +8873,6 @@
           excelImportDepth--;
         }
       }
-      async function pullFromSheets() {
-        try {
-          await loadBackendData();
-          const d = S.incidents;
-          renderRoutes();
-          renderReg();
-          renderAll();
-          toast(`Đã tải ${d.length} vụ từ backend`);
-        } catch (e) {
-          toast("Lỗi: " + e.message);
-        }
-      }
-      async function pushAllToSheets() {
-        if (!confirm("Ghi đè dữ liệu trên backend bằng dữ liệu hiện có?"))
-          return;
-        try {
-          await gsPost({
-            action: "replaceAll",
-            data: S.incidents.filter((i) => !i.demo),
-          });
-          toast("Đã đẩy lên backend");
-        } catch (e) {
-          toast("Lỗi: " + e.message);
-        }
-      }
-      async function pullBlack() {
-        try {
-          const d = await gsGet("blackspots");
-          const o = $("gsOut");
-          o.classList.remove("hidden");
-          o.textContent = JSON.stringify(d, null, 1);
-        } catch (e) {
-          toast("Lỗi: " + e.message);
-        }
-      }
-      function copyGS() {
-        navigator.clipboard
-          .writeText($("gsCode").value)
-          .then(() => toast("Đã sao chép mã Apps Script"));
-      }
-      function downloadGS() {
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(
-          new Blob([$("gsCode").value], { type: "text/plain" }),
-        );
-        a.download = "Code.gs";
-        a.click();
-      }
       function backupJSON() {
         const d = new Date(),
           data = {
@@ -9005,7 +8957,6 @@
           "signer",
           "signerName",
         ].forEach((k) => ($("s-" + k).value = S.settings[k] || ""));
-        $("s-gsUrl").value = "/api";
         CFG_KEYS.forEach((k) => {
           const e = $("s-" + k);
           if (e) e.value = String(S.settings.cfg[k]);
@@ -9027,8 +8978,6 @@
                 : $("s-" + k).value),
         );
         S.settings.gsUrl = "/api";
-        $("s-gsUrl").value = "/api";
-        backendConnected = false;
         CFG_KEYS.forEach((k) => {
           const v = parseFloat($("s-" + k).value);
           S.settings.cfg[k] = isNaN(v) || v < 0 ? DEFAULT_SETTINGS.cfg[k] : v;
@@ -9060,7 +9009,6 @@
         ["monthly", "Báo cáo tháng"],
         ["report", "Báo cáo"],
         ["settings", "Cài đặt"],
-        ["guide", "Hướng dẫn"],
       ];
       function show(id) {
         if (!IS_ADMIN && EMPLOYEE_HIDDEN_TABS.has(id)) return;
@@ -10166,7 +10114,6 @@
             console.error(e);
           }
         }
-        $("gsCode").value = $("gsSrc").textContent.trim();
         initForm();
         loadSettingsForm();
         setDupPolicy(S.settings.dupPolicy);

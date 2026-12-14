@@ -19,7 +19,6 @@ test("every tab has a dedicated React page component", async () => {
     ["tab-monthly", "monthly-report"],
     ["tab-report", "reports"],
     ["tab-settings", "settings"],
-    ["tab-guide", "guide"],
   ];
 
   assert.equal([...registry.matchAll(/"tab-[^"]+"\s*:/g)].length, pages.length);
@@ -31,4 +30,51 @@ test("every tab has a dedicated React page component", async () => {
     );
     assert.ok(markup.trim(), `${file} page markup must not be empty`);
   }
+
+  const runtime = await readFile(
+    new URL("../public/scripts/runtime.js", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(runtime, /\["guide",\s*"Hướng dẫn"\]/);
+});
+
+test("route data page does not show deprecated actions", async () => {
+  const markup = await readFile(
+    new URL("../src/components/tabs/markup/route-data.html", import.meta.url),
+    "utf8",
+  );
+
+  assert.doesNotMatch(markup, /Nạp lại số liệu tuyến có sẵn/);
+  assert.doesNotMatch(markup, /onclick="clearRouteData\(\)"/);
+  assert.match(markup, /Xóa toàn bộ thông tin tuyến đường/);
+});
+
+test("settings page omits backend and legacy compatibility sections", async () => {
+  const settings = await readFile(
+    new URL("../src/components/tabs/markup/settings.html", import.meta.url),
+    "utf8",
+  );
+  const overlays = await readFile(
+    new URL("../src/components/markup/overlays.html", import.meta.url),
+    "utf8",
+  );
+  const runtime = await readFile(
+    new URL("../public/scripts/runtime.js", import.meta.url),
+    "utf8",
+  );
+
+  assert.doesNotMatch(settings, /Kết nối Backend Node\.js|Tiện ích tương thích cũ/);
+  assert.doesNotMatch(settings, /s-gsUrl|gsOut|gsCode/);
+  assert.match(settings, /Sao lưu \(JSON\)/);
+  assert.match(settings, /grid grid-cols-1 gap-3/);
+  assert.match(
+    settings,
+    /<\/div>\s*<\/div>\s*<div class="card mt-3">\s*<h2 class="font-bold mb-2">Dữ liệu<\/h2>/,
+  );
+  assert.doesNotMatch(overlays, /id="gsSrc"/);
+  assert.doesNotMatch(
+    runtime,
+    /gsSrc|gsCode|gsOut|pullFromSheets|pushAllToSheets|pullBlack|copyGS|downloadGS/,
+  );
+  assert.match(runtime, /window\.TNGT_API_URL/);
 });

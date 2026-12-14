@@ -1,7 +1,6 @@
 import AlertsPage from "./AlertsPage.jsx";
 import BlackspotsPage from "./BlackspotsPage.jsx";
 import DashboardPage from "./DashboardPage.jsx";
-import GuidePage from "./GuidePage.jsx";
 import IncidentEntryPage from "./IncidentEntryPage.jsx";
 import IncidentListPage from "./IncidentListPage.jsx";
 import MapPage from "./MapPage.jsx";
@@ -23,7 +22,6 @@ const pageComponents = {
   "tab-monthly": MonthlyReportPage,
   "tab-report": ReportsPage,
   "tab-settings": SettingsPage,
-  "tab-guide": GuidePage,
 };
 
 export default function TabPages() {
