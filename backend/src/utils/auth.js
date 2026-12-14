@@ -84,7 +84,7 @@ export function userAccountInput(input, { passwordRequired = false } = {}) {
   if (!name || name.length > 120) {
     throw new InputError("Họ tên phải có từ 1 đến 120 ký tự");
   }
-  if (!["ADMIN", "EMPLOYEE"].includes(input.role)) {
+  if (!["ADMIN", "GUEST", "EMPLOYEE"].includes(input.role)) {
     throw new InputError("Vai trò không hợp lệ");
   }
   const account = {

@@ -51,7 +51,7 @@ Mở URL Vite hiển thị trong terminal và nhập `/api` trong phần cài đ
 - `POST /api` với `{ "action": "login", "data": { "email": "...", "password": "..." } }`; cookie phiên được đặt HttpOnly.
 - `POST /api` với `{ "action": "logout" }`: thu hồi phiên đăng nhập.
 - `GET /api?action=incidents|blackspots|excelData`: cần đăng nhập.
-- Các thao tác ghi dữ liệu và quản lý tài khoản chỉ dành cho ADMIN; EMPLOYEE chỉ được đọc dữ liệu.
+- ADMIN có toàn quyền. EMPLOYEE được xem dữ liệu và chỉ thêm vụ TNGT bằng biểu mẫu hoặc Excel; không được sửa/xóa dữ liệu. GUEST chỉ được xem dữ liệu.
 - `GET /api?action=users` và các action `createUser`, `updateUser`, `deleteUser` chỉ dành cho ADMIN.
 
 `replaceAll` xóa và thay thế toàn bộ danh sách nên chỉ sử dụng sau khi xác nhận dữ liệu. `bulk` bỏ qua bản ghi có ID đã tồn tại.

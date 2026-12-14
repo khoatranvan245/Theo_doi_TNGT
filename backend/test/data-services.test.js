@@ -5,6 +5,7 @@ import {
   incidentList,
   responseIncident,
   clearIncidents,
+  saveIncidentList,
 } from "../src/services/incident.service.js";
 import { excelImportData } from "../src/services/excel.service.js";
 
@@ -37,6 +38,27 @@ test("clearing incidents deletes every row from the incident table", async () =>
 
   assert.deepEqual(deleteManyArgs, []);
   assert.deepEqual(result, { count: 3 });
+});
+
+test("bulk incident imports skip existing IDs and only create new rows", async () => {
+  const created = [];
+  const transaction = {
+    incident: {
+      findMany: async () => [{ id: "existing" }],
+      createMany: async ({ data }) => created.push(...data),
+    },
+  };
+  const prisma = {
+    $transaction: async (operation) => operation(transaction),
+  };
+
+  await saveIncidentList(prisma, "bulk", [
+    { id: "existing", narrative: "must not overwrite" },
+    { id: "new", narrative: "new incident" },
+  ]);
+
+  assert.deepEqual(created.map(({ id }) => id), ["new"]);
+  assert.equal(created[0].narrative, "new incident");
 });
 
 test("Excel service supplies empty defaults and validates persisted data shape", () => {

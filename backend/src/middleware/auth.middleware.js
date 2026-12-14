@@ -54,6 +54,13 @@ export function requireApiReadAccess(request, response, next) {
   return next();
 }
 
+const EMPLOYEE_WRITE_ACTIONS = new Set(["add", "bulk"]);
+
+export function canWriteAction(role, action) {
+  return role === "ADMIN" ||
+    (role === "EMPLOYEE" && EMPLOYEE_WRITE_ACTIONS.has(action));
+}
+
 export async function requireApiWriteAccess(request, response, next) {
   const action = request.body?.action;
   if (action === "login" || action === "logout") return next();
@@ -65,7 +72,7 @@ export async function requireApiWriteAccess(request, response, next) {
   if (!request.authSession) {
     return response.status(401).json({ ok: false, error: "Vui lòng đăng nhập" });
   }
-  if (request.authSession.user.role !== "ADMIN") {
+  if (!canWriteAction(request.authSession.user.role, action)) {
     return response.status(403).json({
       ok: false,
       error: "Bạn không có quyền thực hiện thao tác này",

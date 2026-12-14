@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { canWriteAction } from "../src/middleware/auth.middleware.js";
 import { readFile } from "node:fs/promises";
 
 test("PostgreSQL schema contains every field used by the legacy Sheets API", async () => {
@@ -41,8 +42,15 @@ test("Excel imports have PostgreSQL persistence and API actions", async () => {
   assert.match(excelService, /prisma\.\$transaction/);
 });
 
-test("authenticated sessions gate reads and ADMIN role gates every write action", async () => {
+test("authenticated sessions and role permissions gate API access", async () => {
   const schema = await readFile(new URL("../prisma/schema.prisma", import.meta.url), "utf8");
+  const roleMigration = await readFile(
+    new URL(
+      "../prisma/migrations/20261214103000_employee_incident_entry/migration.sql",
+      import.meta.url,
+    ),
+    "utf8",
+  );
   const routes = await readFile(
     new URL("../src/routes/api.routes.js", import.meta.url),
     "utf8",
@@ -56,18 +64,43 @@ test("authenticated sessions gate reads and ADMIN role gates every write action"
     "utf8",
   );
 
-  assert.match(schema, /enum UserRole\s*{\s*ADMIN\s+EMPLOYEE\s*}/);
+  assert.match(schema, /enum UserRole\s*{\s*ADMIN\s+GUEST\s+EMPLOYEE\s*}/);
+  assert.match(schema, /role\s+UserRole\s+@default\(GUEST\)/);
+  assert.match(roleMigration, /RENAME VALUE 'EMPLOYEE' TO 'GUEST'/);
+  assert.match(roleMigration, /ADD VALUE 'EMPLOYEE'/);
   assert.match(schema, /model AuthSession\s*{/);
   assert.match(controller, /action === "session"/);
   assert.match(controller, /response\.cookie\(SESSION_COOKIE, result\.token/);
   assert.match(middleware, /sameSite: crossOrigin \? "none" : "strict"/);
   assert.match(middleware, /response\.status\(401\)/);
-  assert.match(middleware, /request\.authSession\.user\.role !== "ADMIN"/);
+  assert.match(middleware, /canWriteAction\(request\.authSession\.user\.role, action\)/);
   assert.match(routes, /router\.get\("\/", loadOptionalSession, requireApiReadAccess/);
   assert.match(routes, /router\.post\("\/", parseTextJsonBody, requireApiWriteAccess/);
   for (const action of ["createUser", "updateUser", "deleteUser", "importExcel", "replaceAll", "clearIncidents"]) {
     assert.ok(controller.includes(`action === "${action}"`), `${action} remains routed`);
   }
+});
+
+test("EMPLOYEE can only create incidents; GUEST remains read-only", () => {
+  assert.equal(canWriteAction("ADMIN", "delete"), true);
+  assert.equal(canWriteAction("EMPLOYEE", "add"), true);
+  assert.equal(canWriteAction("EMPLOYEE", "bulk"), true);
+  for (const action of [
+    "update",
+    "delete",
+    "replaceAll",
+    "importExcel",
+    "saveExcelData",
+    "clearIncidents",
+    "createUser",
+    "updateUser",
+    "deleteUser",
+  ]) {
+    assert.equal(canWriteAction("EMPLOYEE", action), false, `${action} is not allowed`);
+    assert.equal(canWriteAction("GUEST", action), false, `${action} is not allowed for guests`);
+  }
+  assert.equal(canWriteAction("GUEST", "add"), false);
+  assert.equal(canWriteAction("GUEST", "bulk"), false);
 });
 
 test("backend entry point bootstraps the admin and starts the Express application", async () => {

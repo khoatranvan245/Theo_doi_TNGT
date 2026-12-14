@@ -236,8 +236,8 @@
             <div>
               <h2 class="font-bold">Quản lý tài khoản</h2>
               <p class="text-xs text-slate-500">
-                Employee chỉ xem dữ liệu; Admin được thêm, sửa và xóa dữ liệu.
-                Mật khẩu mới cần ít nhất 8 ký tự.
+                Khách chỉ xem dữ liệu; Nhân viên được xem và thêm vụ TNGT;
+                Quản trị viên có toàn quyền. Mật khẩu mới cần ít nhất 8 ký tự.
               </p>
             </div>
             <button type="button" class="btn gray" id="reloadAccounts">
@@ -268,7 +268,8 @@
             <label>
               <span class="lbl">Vai trò</span>
               <select id="newAccountRole" class="inp">
-                <option value="EMPLOYEE">Khách</option>
+                <option value="GUEST">Khách</option>
+                <option value="EMPLOYEE">Nhân viên</option>
                 <option value="ADMIN">Quản trị viên</option>
               </select>
             </label>

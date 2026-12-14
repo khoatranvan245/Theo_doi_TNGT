@@ -211,7 +211,11 @@ export default function Application() {
       <div className="auth-toolbar">
         <span>
           <strong id="authUserDisplay">{auth.user.name}</strong> ·{" "}
-          {auth.user.role === "ADMIN" ? "Quản trị viên" : "Khách"}
+          {auth.user.role === "ADMIN"
+            ? "Quản trị viên"
+            : auth.user.role === "EMPLOYEE"
+              ? "Nhân viên"
+              : "Khách"}
         </span>
         <button type="button" onClick={logout}>Đăng xuất</button>
         {logoutError && <span className="auth-error" role="alert">{logoutError}</span>}

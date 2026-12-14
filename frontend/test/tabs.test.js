@@ -90,3 +90,26 @@ test("incident list collapses long narratives with an expand toggle", async () =
   assert.match(runtime, /function toggleListNarrative\(button\)/);
   assert.match(runtime, /button\.textContent = expanded \? "Thu gọn" : "Hiện thêm"/);
 });
+
+test("employee role sees incident entry while guest remains read-only", async () => {
+  const runtime = await readFile(
+    new URL("../public/scripts/runtime.js", import.meta.url),
+    "utf8",
+  );
+  const settings = await readFile(
+    new URL("../src/components/tabs/markup/settings.html", import.meta.url),
+    "utf8",
+  );
+
+  assert.match(runtime, /EMPLOYEE_HIDDEN_TABS = new Set\(\["routes", "settings"\]\)/);
+  assert.match(runtime, /GUEST_HIDDEN_TABS = new Set\(\["entry", "routes", "settings"\]\)/);
+  assert.match(runtime, /IS_EMPLOYEE && \["add", "bulk"\]\.includes\(body\?\.action\)/);
+  assert.match(runtime, /action: "bulk", data: additions/);
+  assert.match(runtime, /employeeIncidentImport = false/);
+  assert.match(
+    runtime,
+    /Nhân viên chỉ được nhập sheet vụ TNGT, không được nhập báo cáo tháng hoặc dữ liệu tuyến/,
+  );
+  assert.match(settings, /<option value="GUEST">Khách<\/option>/);
+  assert.match(settings, /<option value="EMPLOYEE">Nhân viên<\/option>/);
+});

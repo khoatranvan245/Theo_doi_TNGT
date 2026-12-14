@@ -38,6 +38,14 @@ test("user account input normalizes email and enforces role and password", () =>
       password: "VerySecure-Test-Password-1",
     },
   );
+  assert.equal(
+    userAccountInput({
+      name: "Guest",
+      email: "guest@example.com",
+      role: "GUEST",
+    }).role,
+    "GUEST",
+  );
   assert.throws(() => normalizeEmail("invalid"), /Email/);
   assert.throws(
     () => userAccountInput({ name: "X", email: "x@example.com", role: "ROOT" }),

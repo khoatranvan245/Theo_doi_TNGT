@@ -50,7 +50,11 @@
       }
       const CURRENT_USER = window.TNGT_CURRENT_USER || null;
       const IS_ADMIN = CURRENT_USER?.role === "ADMIN";
-      const EMPLOYEE_HIDDEN_TABS = new Set(["entry", "routes", "settings"]);
+      const IS_EMPLOYEE = CURRENT_USER?.role === "EMPLOYEE";
+      const IS_GUEST = !IS_ADMIN && !IS_EMPLOYEE;
+      const EMPLOYEE_HIDDEN_TABS = new Set(["routes", "settings"]);
+      const GUEST_HIDDEN_TABS = new Set(["entry", "routes", "settings"]);
+      const HIDDEN_TABS = IS_GUEST ? GUEST_HIDDEN_TABS : EMPLOYEE_HIDDEN_TABS;
       const EMPLOYEE_BLOCKED_ACTIONS = new Set([
         "addReg", "applyCompanies", "applyRegEdit", "applyRegFromExcel",
         "applyRoadDelete", "applyRoadRename", "applyRouteAliasIdx", "applyRouteDelete",
@@ -59,16 +63,23 @@
         "delReg", "delReport", "delRoadDash", "delRouteDash", "delRouteRow",
         "delRouteSheet", "deleteReport", "editIncident", "editRoadDash",
         "editRouteDash", "editRouteRow", "editImportError", "saveImportError",
-        "importIncidentsFile",
         "importMonthlySheets", "importRouteSheets", "openHandle",
         "openRegEdit", "openRouteFix", "openRouteWipe", "openWipeAll",
         "reloadPreloadBtn", "resetCfg", "restoreDeletedRows",
-        "routeWipe", "routeWipeRestore", "saveHandle", "saveIncident", "saveRegEdit",
+        "routeWipe", "routeWipeRestore", "saveHandle", "saveRegEdit",
         "saveRouteRow", "saveSettings", "setDupPolicy", "setHeader", "setInfra",
         "setMap", "setReg", "setSegLen", "setHandling", "wipeAll", "wipeAllData",
       ]);
-      function isEmployeeRestricted(element) {
-        return [...EMPLOYEE_BLOCKED_ACTIONS].some((action) => {
+      const GUEST_BLOCKED_ACTIONS = new Set([
+        ...EMPLOYEE_BLOCKED_ACTIONS,
+        "importIncidentsFile",
+        "saveIncident",
+      ]);
+      function isRoleRestricted(element) {
+        const blockedActions = IS_GUEST
+          ? GUEST_BLOCKED_ACTIONS
+          : EMPLOYEE_BLOCKED_ACTIONS;
+        return [...blockedActions].some((action) => {
           const expression = new RegExp(`\\b${action}\\s*\\(`);
           return ["onclick", "onchange", "oninput", "onsubmit"].some((attribute) =>
             expression.test(element.getAttribute(attribute) || ""),
@@ -77,22 +88,31 @@
       }
       function installRoleRestrictions() {
         if (IS_ADMIN) return;
-        document.body.classList.add("role-employee");
+        document.body.classList.add(IS_GUEST ? "role-guest" : "role-employee");
         const scan = (root) => {
           if (!(root instanceof Element)) return;
           const candidates = [
-            ...(isEmployeeRestricted(root) ? [root] : []),
+            ...(isRoleRestricted(root) ? [root] : []),
             ...root.querySelectorAll("[onclick], [onchange], [oninput], [onsubmit]"),
           ];
           for (const element of candidates) {
-            if (!isEmployeeRestricted(element)) continue;
+            if (!isRoleRestricted(element)) continue;
             element.hidden = true;
             if ("disabled" in element) element.disabled = true;
           }
         };
-        for (const id of ["tab-entry", "tab-routes", "tab-settings"]) {
+        for (const id of HIDDEN_TABS) {
           const element = $(id);
           if (element) element.hidden = true;
+        }
+        if (IS_EMPLOYEE) {
+          const duplicatePolicy = $("impIncPolicyLabel");
+          if (duplicatePolicy) duplicatePolicy.hidden = true;
+          const duplicatePolicyHint = $("impIncPolicyHint");
+          if (duplicatePolicyHint) {
+            duplicatePolicyHint.textContent =
+              "Nhân viên chỉ thêm vụ mới; vụ đã có được giữ nguyên, không cập nhật hoặc xóa.";
+          }
         }
         const monthlyImportControls = $("impMonthly")?.closest(".flex");
         if (monthlyImportControls) monthlyImportControls.hidden = true;
@@ -104,10 +124,14 @@
             const element = event.target.closest(
               "[onclick], [onchange], [oninput], [onsubmit]",
             );
-            if (!element || !isEmployeeRestricted(element)) return;
+            if (!element || !isRoleRestricted(element)) return;
             event.preventDefault();
             event.stopImmediatePropagation();
-            toast("Tài khoản Employee chỉ có quyền xem dữ liệu");
+            toast(
+              IS_GUEST
+                ? "Tài khoản Khách chỉ có quyền xem dữ liệu"
+                : "Tài khoản Nhân viên chỉ được thêm vụ TNGT",
+            );
           },
           true,
         );
@@ -118,17 +142,21 @@
             const element = event.target.closest(
               "[onclick], [onchange], [oninput], [onsubmit]",
             );
-            if (!element || !isEmployeeRestricted(element)) return;
+            if (!element || !isRoleRestricted(element)) return;
             event.preventDefault();
             event.stopImmediatePropagation();
-            toast("Tài khoản Employee chỉ có quyền xem dữ liệu");
+            toast(
+              IS_GUEST
+                ? "Tài khoản Khách chỉ có quyền xem dữ liệu"
+                : "Tài khoản Nhân viên chỉ được thêm vụ TNGT",
+            );
           },
           true,
         );
         document.addEventListener(
           "submit",
           (event) => {
-            if (!isEmployeeRestricted(event.target)) return;
+            if (!isRoleRestricted(event.target)) return;
             event.preventDefault();
             event.stopImmediatePropagation();
           },
@@ -317,7 +345,11 @@
       const saveInc = () => {
         if (excelImportDepth || initializingApplication) return;
         if (CURRENT_USER && !IS_ADMIN) {
-          throw new Error("Tài khoản Employee chỉ có quyền xem dữ liệu");
+          throw new Error(
+            IS_EMPLOYEE
+              ? "Tài khoản Nhân viên chỉ được thêm vụ TNGT"
+              : "Tài khoản Khách chỉ có quyền xem dữ liệu",
+          );
         }
         if (backendConnected) {
           const incidents = S.incidents
@@ -3921,6 +3953,16 @@
         return o;
       }
       async function saveIncident() {
+        if (IS_GUEST) {
+          $("entryMsg").innerHTML =
+            '<span class="text-red-700">Tài khoản Khách chỉ có quyền xem dữ liệu.</span>';
+          return;
+        }
+        if (IS_EMPLOYEE && editingId) {
+          $("entryMsg").innerHTML =
+            '<span class="text-red-700">Nhân viên không được sửa vụ TNGT đã có.</span>';
+          return;
+        }
         const o = readForm();
         if (!o.datetime || !o.route || isNaN(o.km)) {
           $("entryMsg").innerHTML =
@@ -3953,8 +3995,12 @@
           S.incidents.push(o);
         }
         try {
-          await saveInc();
-          if (!backendConnected && S.settings.gsUrl) {
+          if (IS_EMPLOYEE) {
+            await gsPost({ action: "add", data: o });
+          } else {
+            await saveInc();
+          }
+          if (!IS_EMPLOYEE && !backendConnected && S.settings.gsUrl) {
             await gsPost({
               action: isEdit ? "update" : "add",
               data: o,
@@ -4193,7 +4239,7 @@
         });
         const used = new Set(),
           res = { added: [], dup: 0, filled: 0, conflicts: [] },
-          pol = dupPolicy();
+          updateDuplicates = !IS_EMPLOYEE && dupPolicy() === "update";
         list.forEach((n) => {
           const c = idx.get(incKey(n)) || [];
           const o =
@@ -4215,24 +4261,23 @@
               where: esc(n.route) + " " + fmtKm(n.km, n.m),
               old: `chết ${o.deaths}, thương ${o.injured}`,
               nw: `chết ${n.deaths}, thương ${n.injured}`,
-              act:
-                pol === "update"
-                  ? "đã cập nhật theo file mới"
-                  : "giữ số liệu cũ",
+              act: updateDuplicates
+                ? "đã cập nhật theo file mới"
+                : "giữ số liệu cũ",
             });
-            if (pol === "update") {
+            if (updateDuplicates) {
               o.deaths = n.deaths;
               o.injured = n.injured;
               o.level = n.level || suggestLevel(o.deaths, o.injured);
             }
           }
-          if (fillBlank(o, n)) res.filled++;
+          if (!IS_EMPLOYEE && fillBlank(o, n)) res.filled++;
         });
         res.added.forEach((n) => S.incidents.push(n));
         return res;
       }
       const mergeMsg = (r) =>
-        `Thêm mới <b>${r.added.length}</b> vụ · trùng với dữ liệu đã có <b>${r.dup}</b> vụ (giữ bản cũ${r.filled ? `, bổ sung thông tin còn trống cho ${r.filled} vụ` : ""})${r.conflicts.length ? ` · <b>${r.conflicts.length}</b> vụ khác số người chết / bị thương so với bản cũ (${dupPolicy() === "update" ? "đã cập nhật theo file mới" : "giữ số liệu cũ"})` : ""}`;
+        `Thêm mới <b>${r.added.length}</b> vụ · trùng với dữ liệu đã có <b>${r.dup}</b> vụ (giữ bản cũ${r.filled ? `, bổ sung thông tin còn trống cho ${r.filled} vụ` : ""})${r.conflicts.length ? ` · <b>${r.conflicts.length}</b> vụ khác số người chết / bị thương so với bản cũ (${!IS_EMPLOYEE && dupPolicy() === "update" ? "đã cập nhật theo file mới" : "giữ số liệu cũ"})` : ""}`;
       const mergeBadge = (r) =>
         ` <span class="badge" style="background:#0f766e">+${r.added.length} mới</span> <span class="badge" style="background:#64748b">${r.dup} trùng – giữ bản cũ</span>${r.conflicts.length ? ` <span class="badge" style="background:#ca8a04">${r.conflicts.length} khác số liệu</span>` : ""}`;
       const conflictHtml = (r) =>
@@ -5409,6 +5454,11 @@
         });
         let monthlyAdded = 0,
           routeNote = "";
+        if (IS_EMPLOYEE && (monthlySheets.length || routeSheetsIn.length)) {
+          msg.innerHTML =
+            '<span class="text-red-700">Nhân viên chỉ được nhập sheet vụ TNGT, không được nhập báo cáo tháng hoặc dữ liệu tuyến.</span>';
+          return null;
+        }
         if (monthlySheets.length) {
           const rm = importMonthlySheets(
             monthlySheets,
@@ -5475,7 +5525,8 @@
         } catch (e) {
           console.warn("Làm mới bản đồ:", e);
         }
-        const upd = dupPolicy() === "update" ? mr.conflicts.length : 0,
+        const upd =
+            !IS_EMPLOYEE && dupPolicy() === "update" ? mr.conflicts.length : 0,
           kept = mr.dup - upd,
           anyAdded = mr.added.length + monthlyAdded,
           G = { A: 0, B: 0, U: 0 };
@@ -5667,7 +5718,11 @@
         const f = e.target.files[0];
         if (!f) return;
         try {
-          await withExcelImport(() => importIncidentsFile(f), "impIncMsg");
+          await withExcelImport(
+            () => importIncidentsFile(f),
+            "impIncMsg",
+            true,
+          );
         } catch (err) {
           console.error(err);
           $("impIncMsg").innerHTML =
@@ -8672,8 +8727,14 @@
         );
       }
       async function gsPost(body) {
-        if (!IS_ADMIN) {
-          throw new Error("Tài khoản Employee chỉ có quyền xem dữ liệu");
+        const employeeCanWrite =
+          IS_EMPLOYEE && ["add", "bulk"].includes(body?.action);
+        if (!IS_ADMIN && !employeeCanWrite) {
+          throw new Error(
+            IS_GUEST
+              ? "Tài khoản Khách chỉ có quyền xem dữ liệu"
+              : "Tài khoản Nhân viên chỉ được thêm vụ TNGT",
+          );
         }
         const r = await fetch(window.TNGT_API_URL(), {
           method: "POST",
@@ -8728,7 +8789,8 @@
                 <td><input class="inp" data-field="email" type="email" value="${esc(user.email)}" required></td>
                 <td><input class="inp" data-field="name" value="${esc(user.name)}" maxlength="120" required></td>
                 <td><select class="inp" data-field="role" ${user.id === CURRENT_USER.id ? "disabled" : ""}>
-                  <option value="EMPLOYEE" ${user.role === "EMPLOYEE" ? "selected" : ""}>Khách</option>
+                  <option value="GUEST" ${user.role === "GUEST" ? "selected" : ""}>Khách</option>
+                  <option value="EMPLOYEE" ${user.role === "EMPLOYEE" ? "selected" : ""}>Nhân viên</option>
                   <option value="ADMIN" ${user.role === "ADMIN" ? "selected" : ""}>Quản trị viên</option>
                 </select></td>
                 <td><select class="inp" data-field="active" ${user.id === CURRENT_USER.id ? "disabled" : ""}>
@@ -8836,7 +8898,16 @@
         S.companies = excelData.companies || [];
         backendConnected = true;
       }
-      async function withExcelImport(operation, messageId) {
+      async function withExcelImport(
+        operation,
+        messageId,
+        employeeIncidentImport = false,
+      ) {
+        if (IS_EMPLOYEE && !employeeIncidentImport) {
+          throw new Error(
+            "Nhân viên chỉ được nhập vụ TNGT bằng biểu mẫu hoặc Excel.",
+          );
+        }
         if (!backendConnected) await loadBackendData();
         const previous = structuredClone({
           incidents: S.incidents,
@@ -8861,13 +8932,23 @@
             restore();
             return result;
           }
-          await gsPost({
-            action: "importExcel",
-            data: {
-              incidents: S.incidents.filter((incident) => !incident.demo),
-              excelData: excelDataSnapshot(),
-            },
-          });
+          if (IS_EMPLOYEE) {
+            const previousIds = new Set(previous.incidents.map(({ id }) => id));
+            const additions = S.incidents.filter(
+              (incident) => !incident.demo && !previousIds.has(incident.id),
+            );
+            S.incidents = [...previous.incidents, ...additions];
+            renderAll();
+            await gsPost({ action: "bulk", data: additions });
+          } else {
+            await gsPost({
+              action: "importExcel",
+              data: {
+                incidents: S.incidents.filter((incident) => !incident.demo),
+                excelData: excelDataSnapshot(),
+              },
+            });
+          }
           const message = $(messageId);
           if (message) {
             message.insertAdjacentHTML(
@@ -9021,7 +9102,7 @@
         ["settings", "Cài đặt"],
       ];
       function show(id) {
-        if (!IS_ADMIN && EMPLOYEE_HIDDEN_TABS.has(id)) return;
+        if (!IS_ADMIN && HIDDEN_TABS.has(id)) return;
         if (!$("tab-" + id)) return;
         document
           .querySelectorAll(".tab")
@@ -9997,7 +10078,7 @@
         installRoleRestrictions();
         const visibleTabs = IS_ADMIN
           ? TABS
-          : TABS.filter(([id]) => !EMPLOYEE_HIDDEN_TABS.has(id));
+          : TABS.filter(([id]) => !HIDDEN_TABS.has(id));
         $("nav").innerHTML = visibleTabs.map(
           ([id, l]) =>
             `<button class="tab-btn" data-id="${id}" onclick="show('${id}')">${l}</button>`,
