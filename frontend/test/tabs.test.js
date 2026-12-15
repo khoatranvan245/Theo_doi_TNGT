@@ -2,6 +2,29 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 
+test("BOT worksheet titles are unique and valid for Excel", async () => {
+  const runtime = await readFile(
+    new URL("../public/scripts/runtime.js", import.meta.url),
+    "utf8",
+  );
+  const titles = [...runtime.matchAll(/\["(BOT-DNDA [^"]+)",/g)].map(m => m[1]);
+  assert.equal(titles.length, 3);
+  assert.equal(new Set(titles.map(title => title.toLowerCase())).size, titles.length);
+  for (const title of titles) {
+    assert.ok(title.length <= 31, title);
+    assert.doesNotMatch(title, /[:\\/?*\[\]]/);
+  }
+});
+
+test("injury threshold has one editable source and a derived upper limit", async () => {
+  const markup = await readFile(
+    new URL("../src/components/tabs/markup/settings.html", import.meta.url),
+    "utf8",
+  );
+  assert.equal([...markup.matchAll(/id="s-bdInjOnly"/g)].length, 1);
+  assert.match(markup, /<output [^>]*for="s-bdInjOnly"/);
+});
+
 test("every tab has a dedicated React page component", async () => {
   const registry = await readFile(
     new URL("../src/components/tabs/TabPages.jsx", import.meta.url),

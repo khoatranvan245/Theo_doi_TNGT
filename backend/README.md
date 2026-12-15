@@ -43,7 +43,7 @@ npm install
 npm run dev
 ```
 
-Mở URL Vite hiển thị trong terminal và nhập `/api` trong phần cài đặt trang. Khi chạy production trên Vercel, hai service được cấu hình tại `vercel.json`: frontend phục vụ mọi đường dẫn ngoài `/api`, còn backend nhận `/api` và `/api/*`. Cấu hình `DATABASE_URL` cùng thông tin bootstrap admin (nếu cần) trong Environment Variables của Vercel. Dữ liệu đang lưu cục bộ trên trình duyệt chưa tự được đưa lên backend; hãy sao lưu trước khi đẩy toàn bộ dữ liệu.
+Mở URL Vite hiển thị trong terminal. Frontend dùng `/api` theo cấu hình mặc định. Khi chạy production trên Vercel, hai service được cấu hình tại `vercel.json`: frontend phục vụ mọi đường dẫn ngoài `/api`, còn backend nhận `/api` và `/api/*`. Cấu hình `DATABASE_URL` cùng thông tin bootstrap admin (nếu cần) trong Environment Variables của Vercel. Khi cập nhật hệ thống, triển khai backend trước frontend. Đăng nhập bằng quyền quản trị trên trình duyệt cũ để xác nhận chuyển cài đặt và hồ sơ xử lý nếu máy chủ chưa có dữ liệu tương ứng.
 
 ## API
 
@@ -56,6 +56,13 @@ Mở URL Vite hiển thị trong terminal và nhập `/api` trong phần cài đ
 
 `replaceAll` xóa và thay thế toàn bộ danh sách nên chỉ sử dụng sau khi xác nhận dữ liệu. `bulk` bỏ qua bản ghi có ID đã tồn tại.
 `importExcel` ghi vụ TNGT và trạng thái dữ liệu Excel trong cùng transaction.
+
+## Cài đặt và hồ sơ xử lý dùng chung
+
+- `GET /api?action=sharedState` yêu cầu đăng nhập. Người dùng không có quyền quản trị nhận các trường cần thiết cho việc xem báo cáo, không nhận ghi chú và danh sách bước xử lý nội bộ.
+- `POST /api` với `action: "saveSharedState"` chỉ dành cho quản trị viên. Mỗi phần `settings` hoặc `handling` có `version` và `value`. Phiên bản 0 chỉ dùng khi tạo lần đầu. Nếu phiên bản đã cũ, API trả 409 và người dùng cần tải lại trang.
+- Hai bản ghi `settings` và `handling` trong bảng `ExcelImportState` độc lập với bản ghi `primary` của dữ liệu Excel. Bản cập nhật không yêu cầu thay đổi cấu trúc bảng. Việc phục hồi cả hai phần dùng chung một giao dịch.
+- Trình duyệt chỉ đọc các khóa cũ `tngt_settings` và `tngt_handling` để đề nghị chuyển dữ liệu khi máy chủ chưa có phần tương ứng. Không tự động gộp dữ liệu cũ từ nhiều máy.
 
 ## Cơ sở dữ liệu
 

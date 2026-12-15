@@ -91,6 +91,7 @@ test("EMPLOYEE can only create incidents; GUEST remains read-only", () => {
     "replaceAll",
     "importExcel",
     "saveExcelData",
+    "saveSharedState",
     "clearIncidents",
     "createUser",
     "updateUser",

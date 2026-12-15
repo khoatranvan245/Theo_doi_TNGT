@@ -27,6 +27,7 @@ import {
   sessionCookieOptions,
 } from "../middleware/auth.middleware.js";
 import { publicUser } from "../utils/auth.js";
+import { getSharedState, saveSharedState, StateConflict } from "../services/shared-state.service.js";
 
 export async function getAction(request, response) {
   const action = request.query.action ?? "incidents";
@@ -38,6 +39,9 @@ export async function getAction(request, response) {
   }
   if (action === "users") {
     return response.json({ ok: true, data: await listUsers(prisma) });
+  }
+  if (action === "sharedState") {
+    return response.json({ ok: true, data: await getSharedState(prisma, request.authSession.user.role === "ADMIN") });
   }
   if (action === "incidents") {
     return response.json({ ok: true, data: await listIncidents(prisma) });
@@ -87,6 +91,16 @@ export async function postAction(request, response) {
       return response.status(404).json({ ok: false, error: "Không tìm thấy tài khoản" });
     }
     return response.json({ ok: true });
+  }
+  if (action === "saveSharedState") {
+    try {
+      return response.json({ ok: true, data: await saveSharedState(prisma, data) });
+    } catch (error) {
+      if (error instanceof StateConflict) {
+        return response.status(409).json({ ok: false, error: error.message });
+      }
+      throw error;
+    }
   }
   if (action === "add") {
     await addIncident(prisma, data);

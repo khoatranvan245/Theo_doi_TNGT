@@ -321,27 +321,26 @@
           excludeNonInfra: 0,
         },
       };
+      function normalizeSettings(input = {}) {
+        return {
+          ...DEFAULT_SETTINGS,
+          ...input,
+          cfg: { ...DEFAULT_SETTINGS.cfg, ...input.cfg },
+          dupPolicy: input.dupPolicy === "update" ? "update" : "keep",
+          gsUrl: "/api",
+        };
+      }
       let S = {
         incidents: LS.get("tngt_incidents", null),
-        settings: Object.assign(
-          {},
-          DEFAULT_SETTINGS,
-          LS.get("tngt_settings", {}),
-        ),
+        settings: normalizeSettings(),
         routeSheets: [],
         routeMap: LS.get("tngt_routemap", {}),
         routeReg: LS.get("tngt_routereg", []),
         reports: LS.get("tngt_reports", []),
         companies: LS.get("tngt_companies", []),
         regDel: LS.get("tngt_regdel", []),
-        handling: LS.get("tngt_handling", []),
+        handling: [],
       };
-      S.settings.cfg = Object.assign(
-        {},
-        DEFAULT_SETTINGS.cfg,
-        S.settings.cfg || {},
-      );
-      S.settings.gsUrl = String(S.settings.gsUrl || "").trim() || "/api";
       const saveInc = () => {
         if (excelImportDepth || initializingApplication) return;
         if (CURRENT_USER && !IS_ADMIN) {
@@ -1562,7 +1561,7 @@
         }));
         return [
           ["BOT-DNDA tổng hợp", rows],
-          ["BOT-DNDA điểm hay xảy ra TNGT-tiềm ẩn", sp],
+          ["BOT-DNDA điểm TNGT-tiềm ẩn", sp],
           ["BOT-DNDA vụ TNGT", ls],
         ];
       }
@@ -3395,12 +3394,12 @@
           k: s.k,
         };
       }
-      function renderList() {
+      function incidentListRows() {
         const q = norm($("listSearch").value),
           fc = $("listClass").value,
           fk = $("listKind").value,
           sm = spotMap();
-        const rows = filtered()
+        return filtered()
           .sort((a, b) => b.datetime.localeCompare(a.datetime))
           .filter((i) => !q || norm(JSON.stringify(i)).includes(q))
           .map((i) => ({ i, c: incClass(i, sm) }))
@@ -3414,6 +3413,9 @@
                     ? i.deaths === 0 && i.injured > 0
                     : i.deaths === 0 && i.injured === 0)),
           );
+      }
+      function renderList() {
+        const rows = incidentListRows();
         $("listCount").textContent = `${rows.length} vụ`;
         $("listTable").innerHTML =
           `<tr><th>#</th><th>Thời gian</th><th>Tuyến</th><th>Lý trình</th><th>Tọa độ</th><th>Loại vụ (Điều 14)</th><th>Mức độ</th><th>Chết</th><th>Thương</th><th>Phương tiện</th><th>Mặt đường</th><th>ATGT</th><th>Nguyên nhân</th><th>VP</th><th>Hình thức QL</th><th>Phân loại vị trí (Điều 14)</th><th>Nguyên nhân do hạ tầng? (khoản 3)</th><th>Xử lý (Điều 15)</th><th>Diễn biến</th><th></th></tr>` +
@@ -3459,12 +3461,16 @@
       function criteriaHtml(c) {
         return `<div class="grid md:grid-cols-2 gap-2 text-xs mb-3">
    <div class="rounded-lg border border-red-200 bg-red-50 p-2"><b style="color:#b91c1c">${BD_LABEL}</b> (khoản 1 Điều 14) – trong thời gian ${c.months} tháng xảy ra một trong các trường hợp:<ol class="list-[lower-alpha] pl-5"><li>Xảy ra <b>${c.bdDeathCases}</b> vụ TNGT đều có người chết;</li><li>Xảy ra <b>${c.bdTotal}</b> vụ TNGT trở lên, trong đó có <b>${c.bdTotalDeath}</b> vụ có người chết;</li><li>Xảy ra <b>${c.bdInjOnly}</b> vụ TNGT trở lên, nhưng chỉ có người bị thương.</li></ol></div>
-   <div class="rounded-lg border border-orange-200 bg-orange-50 p-2"><b style="color:#c2410c">Điểm tiềm ẩn TNGT</b> (khoản 2 Điều 14) – một trong các trường hợp:<ol class="list-[lower-alpha] pl-5"><li>Trong ${c.months} tháng: xảy ra <b>${c.ptCollision}</b> vụ va chạm trở lên, hoặc có ít nhất <b>${c.ptDeath}</b> vụ TNGT có người chết, hoặc có ít hơn <b>${c.bdInjOnly}</b> vụ TNGT nhưng chỉ có người bị thương;</li><li>${c.ptInfra ? "Hiện trạng công trình đường bộ, tổ chức giao thông, môi trường xung quanh có yếu tố gây mất ATGT (ghi nhận trong dữ liệu: hệ thống ATGT khác “Đầy đủ”, mặt đường “Hư hỏng” hoặc đã xác định do hạ tầng)" : "(điều kiện về yếu tố hạ tầng đang tắt trong Cài đặt)"}.</li></ol></div>
+   <div class="rounded-lg border border-orange-200 bg-orange-50 p-2"><b style="color:#c2410c">Điểm tiềm ẩn TNGT</b> (khoản 2 Điều 14) – một trong các trường hợp:<ol class="list-[lower-alpha] pl-5"><li>Trong ${c.months} tháng: xảy ra <b>${c.ptCollision}</b> vụ va chạm trở lên, hoặc có ít nhất <b>${c.ptDeath}</b> vụ TNGT có người chết, ${c.ptInjMin > 0 ? `hoặc có từ <b>${c.ptInjMin}</b> đến dưới <b>${c.bdInjOnly}</b> vụ TNGT chỉ có người bị thương` : "(điều kiện chỉ có người bị thương đang tắt)"};</li><li>${c.ptInfra ? "Hiện trạng công trình đường bộ, tổ chức giao thông, môi trường xung quanh có yếu tố gây mất ATGT (ghi nhận trong dữ liệu: hệ thống ATGT khác “Đầy đủ”, mặt đường “Hư hỏng” hoặc đã xác định do hạ tầng)" : "(điều kiện về yếu tố hạ tầng đang tắt trong Cài đặt)"}.</li></ol></div>
    <div class="md:col-span-2 text-slate-500"><b>Khoản 3 Điều 14:</b> nếu sau khi xác định TNGT không phải nguyên nhân của kết cấu hạ tầng đường bộ thì không tính là điểm hay xảy ra TNGT / điểm tiềm ẩn TNGT – dùng mục “Rà soát” từng vụ bên dưới để loại trừ. Vụ va chạm = vụ không có người chết, không có người bị thương. Quét từng đoạn tuyến <b>${c.segLen === 0.5 ? "500 m" : "1.000 m"}</b> (Thông tư không quy định chiều dài đoạn).</div></div>`;
       }
-      function setSegLen(v) {
-        S.settings.cfg.segLen = parseFloat(v) === 0.5 ? 0.5 : 1;
-        LS.set("tngt_settings", S.settings);
+      async function setSegLen(v) {
+        const settings = structuredClone(S.settings);
+        settings.cfg.segLen = parseFloat(v) === 0.5 ? 0.5 : 1;
+        if (!(await commitShared({ settings }))) {
+          $("bSegLen").value = String(S.settings.cfg.segLen);
+          return;
+        }
         loadSettingsForm();
         renderAll();
       }
@@ -3560,7 +3566,7 @@
       function closeHandle() {
         $("handleModal").classList.add("hidden");
       }
-      function saveHandle() {
+      async function saveHandle() {
         const x = lastSpots[handlingIdx];
         if (!x) return;
         const steps = {};
@@ -3583,11 +3589,12 @@
           updated: new Date().toISOString(),
         };
         const ex = findHandling(x);
-        if (ex) Object.assign(ex, rec);
-        else S.handling.push(rec);
-        LS.set("tngt_handling", S.handling);
+        const handling = ex
+          ? S.handling.map(h => h === ex ? rec : h)
+          : [...S.handling, rec];
+        if (!(await commitShared({ handling }))) return;
         closeHandle();
-        renderBlack();
+        renderAll();
         toast("Đã lưu theo dõi xử lý");
       }
       /** Hồ sơ xác định điểm hay xảy ra TNGT / điểm tiềm ẩn (khoản 4 Điều 14): bảng thống kê có lý trình, số vụ, thiệt hại, đánh giá nguyên nhân, kiến nghị sơ bộ giải pháp */
@@ -4167,13 +4174,13 @@
         });
       }
       /* ============ GỘP DỮ LIỆU KHI NẠP FILE EXCEL: thêm mới – giữ bản cũ nếu trùng – chỉ bổ sung ô còn trống ============ */
-      S.settings.dupPolicy =
-        S.settings.dupPolicy === "update" ? "update" : "keep";
       const dupPolicy = () =>
         S.settings.dupPolicy === "update" ? "update" : "keep";
-      function setDupPolicy(v) {
-        S.settings.dupPolicy = v === "update" ? "update" : "keep";
-        LS.set("tngt_settings", S.settings);
+      async function setDupPolicy(v) {
+        const policy = v === "update" ? "update" : "keep";
+        if (policy !== S.settings.dupPolicy) {
+          await commitShared({ settings: { ...S.settings, dupPolicy: policy } });
+        }
         document
           .querySelectorAll(".dupSel")
           .forEach((e) => (e.value = S.settings.dupPolicy));
@@ -5211,7 +5218,7 @@
       function applyRouteAlias(raw, target) {
         S.settings.routeAlias = S.settings.routeAlias || {};
         S.settings.routeAlias[rk(raw)] = target;
-        LS.set("tngt_settings", S.settings);
+        saveRouteSettings();
         let n = 0;
         S.incidents.forEach((i) => {
           if (rk(i.route) === rk(raw)) {
@@ -6114,9 +6121,9 @@
       });
       /** Nạp số liệu tuyến: gộp vào dữ liệu cũ, tự nhận Văn phòng và cột, rồi tự cập nhật danh mục tuyến, BOT/DNDA, tọa độ vụ TNGT, bản đồ, Dashboard */
       async function importRouteSheets(fileName, sheets, officeSel) {
-        S.settings.deletedRouteFiles = (
-          S.settings.deletedRouteFiles || []
-        ).filter((f) => f !== fileName);
+        if (S.settings.deletedRouteFiles?.includes(fileName)) {
+          S.settings.deletedRouteFiles = S.settings.deletedRouteFiles.filter(f => f !== fileName);
+        }
         let office = officeSel,
           how = "";
         if (office === "auto") {
@@ -6247,7 +6254,7 @@
           S.regDel = [];
           LS.set("tngt_regdel", S.regDel);
           S.settings.deletedRouteFiles = [];
-          LS.set("tngt_settings", S.settings);
+          saveRouteSettings();
         }
         S.routeSheets = S.routeSheets.filter(
           (s) => s.merged || (s.src !== "preload" && !old.has(s.file)),
@@ -6357,7 +6364,7 @@
         LS.set("tngt_routemap", {});
         LS.set("tngt_regdel", []);
         LS.set("tngt_companies", []);
-        LS.set("tngt_settings", S.settings);
+        saveRouteSettings();
         await idb.del("routeSheets");
         if (incToo) {
           S.incidents.forEach((i) => {
@@ -6409,7 +6416,7 @@
         LS.set("tngt_routemap", S.routeMap);
         LS.set("tngt_regdel", S.regDel);
         LS.set("tngt_companies", S.companies);
-        LS.set("tngt_settings", S.settings);
+        saveRouteSettings();
         await saveRouteSheets();
         await idb.del("routeTrash");
         LS.set("tngt_route_trash", 0);
@@ -6441,7 +6448,7 @@
           return;
         }
         S.settings.deletedRouteFiles = [];
-        LS.set("tngt_settings", S.settings);
+        saveRouteSettings();
         if (loadPreload()) {
           renderRoutes();
           renderAll();
@@ -6632,7 +6639,7 @@
           if (A[k] === road) A[k] = nn;
           else if (rmap[A[k]]) A[k] = rmap[A[k]];
         });
-        LS.set("tngt_settings", S.settings);
+        saveRouteSettings();
         closeRd();
         await routeChanged(
           `Đã đổi tên tuyến “${road}” → “${nn}”: ${nSheet} dòng số liệu tuyến, ${m.regs.length} đoạn danh mục, ${nInc} vụ TNGT (số liệu giữ nguyên)`,
@@ -6700,7 +6707,7 @@
         Object.keys(R).forEach((k) => {
           if (R[k].route === road) delete R[k];
         });
-        LS.set("tngt_settings", S.settings);
+        saveRouteSettings();
         closeRd();
         await routeChanged(
           `Đã xóa tên tuyến “${road}”: ${n.rows} dòng số liệu tuyến, ${n.regs} đoạn danh mục; ${n.incs} vụ TNGT được giữ nguyên${n.incs ? ` và chuyển sang “${tg || UNK_ROUTE}”` : ""}`,
@@ -6850,7 +6857,7 @@
         Object.keys(A).forEach((k) => {
           if (A[k] === route) A[k] = nn;
         });
-        LS.set("tngt_settings", S.settings);
+        saveRouteSettings();
         closeRd();
         await routeChanged(
           `Đã đổi tên tuyến “${route}” → “${nn}”: ${nSheet} dòng số liệu tuyến, ${m.regs.length} đoạn danh mục, ${nInc} vụ TNGT`,
@@ -6919,7 +6926,7 @@
         Object.keys(R).forEach((k) => {
           if (R[k].route === route) delete R[k];
         });
-        LS.set("tngt_settings", S.settings);
+        saveRouteSettings();
         closeRd();
         await routeChanged(
           `Đã xóa tuyến “${route}”: ${n.rows} dòng số liệu tuyến, ${n.regs} đoạn danh mục${mode === "all" ? `, ${n.incs} vụ TNGT` : " (giữ lại các vụ TNGT)"}`,
@@ -6973,7 +6980,7 @@
         }
         if (c("wHandling")) {
           S.handling = [];
-          LS.set("tngt_handling", []);
+          await persistShared({ handling: [] });
           done.push("hồ sơ xử lý");
         }
         if (c("wRoute")) {
@@ -6991,11 +6998,11 @@
           delete S.settings.routeAlias;
           delete S.settings.routeFix;
           S.settings.deletedRouteFiles = [];
-          LS.set("tngt_settings", S.settings);
+          saveRouteSettings();
         }
         if (c("wSet")) {
           S.settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
-          LS.set("tngt_settings", S.settings);
+          saveRouteSettings();
           try {
             loadSettingsForm();
           } catch (e) {}
@@ -7236,7 +7243,7 @@
         const reg = S.routeReg[+sel.value];
         if (!reg) return;
         const n = rfApply(it, reg);
-        LS.set("tngt_settings", S.settings);
+        saveRouteSettings();
         saveInc();
         applyCompanies();
         populateFilters();
@@ -7265,7 +7272,7 @@
           toast("Không có đề xuất nào đủ chắc chắn – hãy chọn tay từng tuyến");
           return;
         }
-        LS.set("tngt_settings", S.settings);
+        saveRouteSettings();
         saveInc();
         applyCompanies();
         populateFilters();
@@ -7671,7 +7678,7 @@
           S.settings.deletedRouteFiles = [
             ...new Set([...(S.settings.deletedRouteFiles || []), sh.file]),
           ];
-          LS.set("tngt_settings", S.settings);
+          saveRouteSettings();
         }
         S.routeReg = S.routeReg.filter(
           (x) => (x.src || "") !== (sh.file || ""),
@@ -8407,10 +8414,15 @@
         return "toàn bộ dữ liệu hiện có";
       }
       function exportIncidentsXlsx() {
+        const list = incidentListRows().map(({ i }) => i);
+        if (!list.length) {
+          toast("Không có dữ liệu để xuất");
+          return;
+        }
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(
           wb,
-          XLSX.utils.json_to_sheet(incRows(filtered())),
+          XLSX.utils.json_to_sheet(incRows(list)),
           "Danh sách vụ TNGT",
         );
         XLSX.writeFile(wb, "danh_sach_TNGT.xlsx");
@@ -8868,10 +8880,68 @@
         });
         loadUserAccounts();
       }
+      const sharedVersions = { settings: 0, handling: 0 };
+      function persistShared(changes) {
+        const snapshot = structuredClone(changes);
+        if (snapshot.settings) delete snapshot.settings.gsUrl;
+        return queueBackendWrite(async () => {
+          const data = {};
+          for (const [key, value] of Object.entries(snapshot)) {
+            data[key] = { version: sharedVersions[key], value };
+          }
+          const response = await gsPost({ action: "saveSharedState", data });
+          Object.assign(sharedVersions, response.data);
+        }, "Không lưu được dữ liệu dùng chung");
+      }
+      async function commitShared(changes) {
+        try {
+          await persistShared(changes);
+          Object.assign(S, changes);
+          return true;
+        } catch {
+          // The write queue displays the error. Keep the form open for retry.
+          return false;
+        }
+      }
+      function saveRouteSettings() {
+        if (IS_ADMIN && backendConnected && !initializingApplication && !excelImportDepth) {
+          return persistShared({ settings: S.settings });
+        }
+      }
+      async function loadSharedState(state) {
+        sharedVersions.settings = state.settings?.version ?? 0;
+        sharedVersions.handling = state.handling?.version ?? 0;
+        S.settings = normalizeSettings(state.settings?.value);
+        S.handling = state.handling?.value ?? [];
+        if (!IS_ADMIN) return;
+        const legacy = {};
+        if (!state.settings) {
+          const old = LS.get("tngt_settings", null);
+          if (old && typeof old === "object" && !Array.isArray(old)) {
+            const settings = normalizeSettings(old);
+            if (JSON.stringify(settings) !== JSON.stringify(normalizeSettings())) {
+              legacy.settings = settings;
+            }
+          }
+        }
+        if (!state.handling) {
+          const old = LS.get("tngt_handling", []);
+          if (Array.isArray(old) && old.length) legacy.handling = old;
+        }
+        const names = [];
+        if (legacy.settings) names.push("cài đặt");
+        if (legacy.handling) names.push(legacy.handling.length + " hồ sơ xử lý");
+        if (names.length && confirm("Máy chủ chưa có " + names.join(" và ") +
+            ". Chuyển dữ liệu này từ trình duyệt lên máy chủ để dùng chung?")) {
+          await persistShared(legacy);
+          Object.assign(S, legacy);
+        }
+      }
       async function loadBackendData() {
-        const [incidents, excelData] = await Promise.all([
+        const [incidents, excelData, shared] = await Promise.all([
           gsGet("incidents"),
           gsGet("excelData"),
+          gsGet("sharedState"),
         ]);
         if (
           !Array.isArray(incidents) ||
@@ -8892,6 +8962,7 @@
         S.regDel = excelData.regDel || [];
         S.reports = excelData.reports;
         S.companies = excelData.companies || [];
+        await loadSharedState(shared);
         backendConnected = true;
       }
       async function withExcelImport(operation, employeeIncidentImport = false) {
@@ -8903,6 +8974,7 @@
         if (!backendConnected) await loadBackendData();
         const previous = structuredClone({
           incidents: S.incidents,
+          settings: S.settings,
           routeSheets: S.routeSheets,
           routeMap: S.routeMap,
           routeReg: S.routeReg,
@@ -8948,6 +9020,9 @@
           throw error;
         } finally {
           excelImportDepth--;
+          if (JSON.stringify(previous.settings) !== JSON.stringify(S.settings)) {
+            saveRouteSettings();
+          }
         }
       }
       function backupJSON() {
@@ -8981,13 +9056,13 @@
         if (!f) return;
         try {
           const j = JSON.parse(await f.text());
+          const shared = {};
+          if (j.settings) shared.settings = normalizeSettings(j.settings);
+          if (j.handling) shared.handling = j.handling;
+          if (Object.keys(shared).length && !(await commitShared(shared))) return;
           if (j.incidents) {
             S.incidents = j.incidents;
-            saveInc();
-          }
-          if (j.settings) {
-            S.settings = Object.assign({}, DEFAULT_SETTINGS, j.settings);
-            LS.set("tngt_settings", S.settings);
+            await saveInc();
           }
           if (j.routeSheets) {
             S.routeSheets = j.routeSheets;
@@ -9011,20 +9086,22 @@
             S.regDel = j.regDel;
             LS.set("tngt_regdel", S.regDel);
           }
-          if (j.handling) {
-            S.handling = j.handling;
-            LS.set("tngt_handling", S.handling);
-          }
+          await backendWriteQueue;
+          setDupPolicy(S.settings.dupPolicy);
           loadSettingsForm();
           renderAll();
           toast("Đã phục hồi dữ liệu");
         } catch (err) {
-          toast("File không hợp lệ");
+          toast("Không thể phục hồi dữ liệu: " + err.message);
+        } finally {
+          e.target.value = "";
         }
-        e.target.value = "";
       });
 
       /* ============ CÀI ĐẶT ============ */
+      function syncInjuryLimit() {
+        $("s-ptInjLimit").value = $("s-bdInjOnly").value || DEFAULT_SETTINGS.cfg.bdInjOnly;
+      }
       function loadSettingsForm() {
         [
           "orgParent",
@@ -9038,8 +9115,10 @@
           const e = $("s-" + k);
           if (e) e.value = String(S.settings.cfg[k]);
         });
+        syncInjuryLimit();
       }
-      function saveSettings() {
+      async function saveSettings() {
+        const settings = structuredClone(S.settings);
         [
           "orgParent",
           "orgName",
@@ -9049,26 +9128,26 @@
           "signerName",
         ].forEach(
           (k) =>
-            (S.settings[k] =
+            (settings[k] =
               $("s-" + k).value.trim() === "" && k !== "docNo"
                 ? ""
                 : $("s-" + k).value),
         );
-        S.settings.gsUrl = "/api";
         CFG_KEYS.forEach((k) => {
           const v = parseFloat($("s-" + k).value);
-          S.settings.cfg[k] = isNaN(v) || v < 0 ? DEFAULT_SETTINGS.cfg[k] : v;
+          settings.cfg[k] = isNaN(v) || v < 0 ? DEFAULT_SETTINGS.cfg[k] : v;
         });
-        S.settings.cfg.segLen = S.settings.cfg.segLen === 0.5 ? 0.5 : 1;
-        LS.set("tngt_settings", S.settings);
+        settings.cfg.segLen = settings.cfg.segLen === 0.5 ? 0.5 : 1;
+        if (!(await commitShared({ settings }))) return;
+        loadSettingsForm();
         renderAll();
         toast("Đã lưu cài đặt");
       }
-      function resetCfg() {
+      async function resetCfg() {
         if (!confirm("Khôi phục toàn bộ tiêu chí phân loại về mặc định?"))
           return;
-        S.settings.cfg = Object.assign({}, DEFAULT_SETTINGS.cfg);
-        LS.set("tngt_settings", S.settings);
+        const settings = { ...S.settings, cfg: { ...DEFAULT_SETTINGS.cfg } };
+        if (!(await commitShared({ settings }))) return;
         loadSettingsForm();
         renderAll();
         toast("Đã khôi phục tiêu chí mặc định");
@@ -10192,6 +10271,7 @@
           }
         }
         initForm();
+        $("s-bdInjOnly").addEventListener("input", syncInjuryLimit);
         loadSettingsForm();
         setDupPolicy(S.settings.dupPolicy);
         renderRoutes();
