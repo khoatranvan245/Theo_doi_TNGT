@@ -4,6 +4,22 @@
     <script type="application/json" id="preloadReports">
       []
     </script>
+    <dialog id="importRoutesDialog" aria-labelledby="importRoutesTitle">
+      <form method="dialog">
+        <h2 id="importRoutesTitle" class="font-bold text-lg text-amber-800"></h2>
+        <p class="text-sm">Kiểm tra tuyến và chọn Văn phòng QLĐB cho các dòng còn thiếu. Nếu để trống Văn phòng, hệ thống sẽ tra lại theo tuyến và lý trình khi bạn tiếp tục. Dòng thiếu tên tuyến hợp lệ sẽ chuyển vào danh sách lỗi.</p>
+        <div class="overflow-auto">
+          <table class="t">
+            <thead><tr><th>Sheet</th><th>Dòng Excel</th><th>Ngày giờ</th><th>Lý trình</th><th>Tuyến trong tệp</th><th>Tuyến đúng</th><th>Văn phòng QLĐB</th></tr></thead>
+            <tbody id="importRoutesRows"></tbody>
+          </table>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button class="btn" value="cancel">Hủy nhập</button>
+          <button class="btn orange" value="apply">Tiếp tục nhập</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="excelLoading" aria-labelledby="excelLoadingStatus">
       <div class="excel-spinner" aria-hidden="true"></div>
       <strong id="excelLoadingStatus" role="status">Đang xử lý file…</strong>

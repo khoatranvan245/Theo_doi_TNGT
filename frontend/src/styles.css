@@ -43,6 +43,33 @@ body,
   font-size: 0.875rem;
 }
 
+#importRoutesDialog {
+  margin: auto;
+  width: min(68rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  border: 0;
+  border-radius: 1rem;
+  background: white;
+  color: #1e293b;
+}
+
+#importRoutesDialog form {
+  display: flex;
+  flex-direction: column;
+  max-height: 80dvh;
+  gap: 0.75rem;
+}
+
+#importRoutesDialog .inp {
+  min-width: 14rem;
+  max-width: 22rem;
+}
+
+#importRoutesDialog th {
+  position: sticky;
+  top: 0;
+}
+
 #excelLoading {
   margin: auto;
   width: min(23rem, calc(100vw - 2rem));

@@ -5060,7 +5060,7 @@
           }
           started = true;
           // tuyến đường
-          let route = null;
+          let route = null, rawRoute = "";
           for (let i = 0; i < Math.min(cells.length, 6) && !route; i++) {
             if (
               i === si ||
@@ -5070,7 +5070,10 @@
               continue;
             }
             const candidate = resolveRouteLoose(cells[i], idx);
-            if (candidate && !isJunkRoute(candidate)) route = candidate;
+            if (candidate && !isJunkRoute(candidate)) {
+              route = candidate;
+              rawRoute = cells[i];
+            }
           }
           if (!route && ctxRoad) {
             const candidate =
@@ -5088,6 +5091,9 @@
             route = q ? resolveRouteLoose(q[0], idx) : null;
           }
           if (route && isJunkRoute(route)) route = null;
+          const location = resolveImportLocation(ctx.reviewRoute, sheetName, r0 + r + 1,
+            route, rawRoute || ctxRoad || route, dt, kmv, sheetOffice);
+          route = location.route;
           if (!route) {
             errs.push({
               sheet: sheetName,
@@ -5118,11 +5124,7 @@
             deaths = mD ? numWord(mD[1]) || 0 : 0;
           if (injured === null || (injured === 0 && mI))
             injured = mI ? numWord(mI[1]) || 0 : 0;
-          let office = sheetOffice;
-          if (!office) {
-            const rg = regLookup(route, null, kmv.km + kmv.m / 1000);
-            office = (rg && rg.office) || "";
-          }
+          const office = location.office;
           if (!office) noOffice++;
           if (!dt.hasTime) noTime++;
           let lat = 0,
@@ -5207,6 +5209,86 @@
         return columns.deaths !== undefined || columns.injured !== undefined;
       }
 
+      function resolveImportLocation(review, sheet, row, detected, raw, dt, kmv, explicitOffice, fallback = "") {
+        const assignment = review?.assignments?.get(sheet)?.get(row);
+        const route = assignment?.route || detected;
+        const office = assignment?.office || explicitOffice ||
+          (route && regLookup(route, null, kmv.km + kmv.m / 1000)?.office) || fallback;
+        review?.detect?.(sheet, row, route, raw, dt, kmv, office);
+        return { route, office };
+      }
+
+      function createRouteReview() {
+        // A name appearing in older incidents alone is not a registered route.
+        const names = [...new Set([
+          ...(S.routeReg.length ? [] : ROUTES.map((r) => r.code)),
+          ...S.routeReg.flatMap((r) => [r.road, r.route]),
+          ...importedRouteNames(),
+        ].map(renameRoute).filter((name) => !isJunkRoute(name) && !isExcluded(name)))]
+          .sort((a, b) => a.localeCompare(b, "vi"));
+        const known = new Set(names.map(rk));
+        const rows = [];
+        return {
+          names, rows, known,
+          detect(sheet, row, route, raw, dt, kmv, office) {
+            const recognized = !isJunkRoute(route) && known.has(rk(renameRoute(route)));
+            if (recognized && office) return;
+            rows.push({ sheet, row, raw, route, recognized, office, datetime: dt.iso, km: kmv.km, m: kmv.m });
+          },
+        };
+      }
+
+      async function chooseImportRoutes(rows, names) {
+        const dialog = $("importRoutesDialog"),
+          body = $("importRoutesRows");
+        $("importRoutesTitle").textContent =
+          rows.length + " dòng Excel cần xác nhận tuyến hoặc Văn phòng QLĐB";
+        const options = names.map((name) =>
+          `<option value="${esc(name)}">${esc(name)}</option>`,
+        ).join("");
+        const offices = OFFICES.map((office) => `<option>${esc(office)}</option>`).join("");
+        body.innerHTML = rows.map(({ sheet, row, raw, route, recognized, office, datetime, km, m }) => {
+          const label = esc(`Tuyến đúng cho dòng ${row}, sheet ${sheet}`);
+          const current = recognized ? "Giữ " + route : "— Chưa gán —";
+          const field = names.length
+            ? `<select class="inp" data-field="route" aria-label="${label}"><option value="">${esc(current)}</option>${options}</select>`
+            : `<input class="inp" data-field="route" aria-label="${label}" placeholder="Nhập tên tuyến đúng" />`;
+          const officeField = office ? esc(office) :
+            `<select class="inp" data-field="office" aria-label="Văn phòng QLĐB dòng ${row}, sheet ${esc(sheet)}">
+              <option value="">— Chưa xác định —</option>${offices}</select>`;
+          return `<tr><td>${esc(sheet)}</td><td>${row}</td><td>${esc(fmtDT(datetime))}</td>
+            <td>${esc(fmtKm(km, m))}</td><td>${esc(raw || "Chưa xác định")}</td><td>${field}</td><td>${officeField}</td></tr>`;
+        }).join("");
+        // Finish this attempt before the browser dispatches its queued close event.
+        const events = new AbortController();
+        try {
+          const apply = await new Promise((resolve) => {
+            const finish = (event) => {
+              event.preventDefault();
+              resolve(event.type === "submit" && event.submitter?.value === "apply");
+            };
+            dialog.addEventListener("submit", finish, { signal: events.signal });
+            dialog.addEventListener("cancel", finish, { signal: events.signal });
+            dialog.showModal();
+          });
+          if (!apply) return null;
+          const assignments = new Map();
+          body.querySelectorAll("tr").forEach((tr, index) => {
+            const route = tr.querySelector('[data-field="route"]').value.trim();
+            const office = tr.querySelector('[data-field="office"]')?.value || "";
+            if (!route && !office) return;
+            const { sheet, row } = rows[index];
+            if (!assignments.has(sheet)) assignments.set(sheet, new Map());
+            assignments.get(sheet).set(row, { route, office });
+          });
+          return assignments;
+        } finally {
+          events.abort();
+          dialog.close();
+          body.replaceChildren();
+        }
+      }
+
       /** Gán tên tuyến trong file về tuyến có trong danh mục (nhớ cho các lần nhập sau) */
       let __unmatched = [];
       function applyRouteAliasIdx(i) {
@@ -5248,13 +5330,6 @@
           String(rawDt).trim() === ""
         )
           return { skip: true };
-        const route = canonRoute(rawRoute, context.idx);
-        if (!route || isJunkRoute(route))
-          return {
-            error: !route
-              ? "thiếu tên tuyến đường"
-              : `“${String(rawRoute).slice(0, 30)}” không phải tên tuyến đường`,
-          };
         let dt = parseXlDate(rawDt);
         if (!dt)
           return {
@@ -5276,6 +5351,17 @@
             noTime,
             error: `lý trình không đọc được: “${String(rawKm).slice(0, 30)}” (cần dạng Km1205+500, 1205+500 hoặc tách 2 cột Km và m)`,
           };
+        const detected = canonRoute(rawRoute, context.idx);
+        const { route, office } = resolveImportLocation(
+          context.reviewRoute, context.sheet, context.row, detected, rawRoute,
+          dt, kmv, normOffice(g("office")), context.fileOffice,
+        );
+        if (!route || isJunkRoute(route))
+          return {
+            error: !route
+              ? "thiếu tên tuyến đường"
+              : `“${String(rawRoute).slice(0, 30)}” không phải tên tuyến đường`,
+          };
         const deaths = toInt(g("deaths")),
           injured = toInt(g("injured"));
         let lat = parseFloat(String(g("lat")).replace(",", ".")),
@@ -5290,12 +5376,6 @@
         if (!okLL(lat, lng)) {
           lat = 0;
           lng = 0;
-        }
-        const kv = kmv.km + kmv.m / 1000;
-        let office = normOffice(g("office"));
-        if (!office) {
-          const rg = regLookup(route, null, kv);
-          office = (rg && rg.office) || context.fileOffice || "";
         }
         let noCoord = false;
         if (!lat) {
@@ -5358,17 +5438,11 @@
         msg.innerHTML = '<span class="text-slate-500">Đang đọc file…</span>';
         if (log0) log0.innerHTML = "";
         const wb = await readWorkbookFile(f),
-          idx = buildRouteIndex(),
           fileOffice = (ids && ids.office) || detectOffice(f.name, []);
-        const batch = [],
-          errs = [],
+        const incidentSheets = [],
           sheetInfo = [],
           monthlySheets = [],
           routeSheetsIn = [];
-        let total = 0,
-          noCoord = 0,
-          noOffice = 0,
-          noTime = 0;
         wb.SheetNames.forEach((nm, sheetIndex) => {
           if (wb.Workbook?.Sheets?.[sheetIndex]?.Hidden) {
             sheetInfo.push(`Sheet “${esc(nm)}”: bỏ qua vì đang ẩn`);
@@ -5394,70 +5468,7 @@
             routeSheetsIn.push({ name: nm, aoa });
             return;
           }
-          const hd = detectIncHeader(aoa);
-          if (!hd) {
-            if (!isNarrativeIncidentSheet(aoa, nm)) {
-              sheetInfo.push(
-                `Sheet “${esc(nm)}”: bỏ qua vì không nhận diện được nội dung vụ TNGT`,
-              );
-              return;
-            }
-            const nr = parseNarrativeSheet(aoa, nm, { idx, r0, fileOffice });
-            nr.items.forEach((o) => {
-              batch.push(o);
-              total++;
-            });
-            nr.errs.forEach((e) => {
-              errs.push(e);
-              total++;
-            });
-            noTime += nr.noTime;
-            noOffice += nr.noOffice;
-            sheetInfo.push(
-              nr.items.length || nr.errs.length
-                ? `Sheet “${esc(nm)}”: báo cáo dạng tự do (ngày giờ, lý trình lấy trong nội dung)${nr.office ? ", Văn phòng " + nr.office : ""} – đọc được <b>${nr.items.length}</b> vụ`
-                : `Sheet “${esc(nm)}”: không có vụ TNGT (không thấy dòng nào có ngày giờ và lý trình Km…)`,
-            );
-            return;
-          }
-          const cols = hd.cols;
-          let ok = 0;
-          for (let r = hd.row + 1; r < aoa.length; r++) {
-            const R = aoa[r] || [];
-            if (R.every((c) => String(c ?? "").trim() === "")) continue;
-            const xr = r0 + r + 1,
-              parsed = parseStructuredIncidentRow(R, cols, {
-                idx,
-                fileOffice,
-                row: xr,
-                sheet: nm,
-              });
-            if (parsed.skip) continue;
-            total++;
-            if (parsed.noTime) noTime++;
-            if (parsed.error) {
-              errs.push({
-                sheet: nm,
-                row: xr,
-                msg: parsed.error,
-                kind: "tabular",
-                rawRow: R.slice(),
-                headers: (aoa[hd.row] || []).slice(),
-                cols,
-                sourceIndex: r,
-                fileOffice,
-                routeIndex: idx,
-              });
-              continue;
-            }
-            if (parsed.noOffice) noOffice++;
-            if (parsed.noCoord) noCoord++;
-            batch.push(parsed.item);
-            ok++;
-          }
-          sheetInfo.push(
-            `Sheet “${esc(nm)}”: dòng tiêu đề ở dòng ${r0 + hd.row + 1}, đọc được <b>${ok}</b> vụ`,
-          );
+          incidentSheets.push({ nm, aoa, r0 });
         });
         let monthlyAdded = 0,
           routeNote = "";
@@ -5466,6 +5477,9 @@
             '<span class="text-red-700">Nhân viên chỉ được nhập sheet vụ TNGT, không được nhập báo cáo tháng hoặc dữ liệu tuyến.</span>';
           return null;
         }
+        // A monthly batch can continue to the next file after this file is cancelled.
+        const beforeMixedFile = ids.msg === "monthlyMsg" && incidentSheets.length &&
+          (monthlySheets.length || routeSheetsIn.length) ? excelImportSnapshot() : null;
         if (monthlySheets.length) {
           const rm = importMonthlySheets(
             monthlySheets,
@@ -5490,6 +5504,99 @@
             : "Sheet số liệu tuyến: chưa tự nhận được Văn phòng – hãy dùng mục “Tuyến đường (Excel)” và chọn Văn phòng";
           sheetInfo.push(routeNote);
         }
+        const idx = buildRouteIndex();
+        function parseIncidentSheets(reviewRoute) {
+          const batch = [], errs = [], notes = [];
+          let total = 0,
+            noCoord = 0,
+            noOffice = 0,
+            noTime = 0;
+          incidentSheets.forEach(({ nm, aoa, r0 }) => {
+            const hd = detectIncHeader(aoa);
+            if (!hd) {
+              if (!isNarrativeIncidentSheet(aoa, nm)) {
+                notes.push(
+                  `Sheet “${esc(nm)}”: bỏ qua vì không nhận diện được nội dung vụ TNGT`,
+                );
+                return;
+              }
+              const nr = parseNarrativeSheet(aoa, nm, { idx, r0, fileOffice, reviewRoute });
+              nr.items.forEach((o) => {
+                batch.push(o);
+                total++;
+              });
+              nr.errs.forEach((e) => {
+                errs.push(e);
+                total++;
+              });
+              noTime += nr.noTime;
+              noOffice += nr.noOffice;
+              notes.push(
+                nr.items.length || nr.errs.length
+                  ? `Sheet “${esc(nm)}”: báo cáo dạng tự do (ngày giờ, lý trình lấy trong nội dung)${nr.office ? ", Văn phòng " + nr.office : ""} – đọc được <b>${nr.items.length}</b> vụ`
+                  : `Sheet “${esc(nm)}”: không có vụ TNGT (không thấy dòng nào có ngày giờ và lý trình Km…)`,
+              );
+              return;
+            }
+            const cols = hd.cols;
+            let ok = 0;
+            for (let r = hd.row + 1; r < aoa.length; r++) {
+              const R = aoa[r] || [];
+              if (R.every((c) => String(c ?? "").trim() === "")) continue;
+              const xr = r0 + r + 1,
+                parsed = parseStructuredIncidentRow(R, cols, {
+                  idx,
+                  reviewRoute,
+                  fileOffice,
+                  row: xr,
+                  sheet: nm,
+                });
+              if (parsed.skip) continue;
+              total++;
+              if (parsed.noTime) noTime++;
+              if (parsed.error) {
+                errs.push({
+                  sheet: nm,
+                  row: xr,
+                  msg: parsed.error,
+                  kind: "tabular",
+                  rawRow: R.slice(),
+                  headers: (aoa[hd.row] || []).slice(),
+                  cols,
+                  sourceIndex: r,
+                  fileOffice,
+                  routeIndex: idx,
+                });
+                continue;
+              }
+              if (parsed.noOffice) noOffice++;
+              if (parsed.noCoord) noCoord++;
+              batch.push(parsed.item);
+              ok++;
+            }
+            notes.push(
+              `Sheet “${esc(nm)}”: dòng tiêu đề ở dòng ${r0 + hd.row + 1}, đọc được <b>${ok}</b> vụ`,
+            );
+          });
+          return { batch, errs, notes, total, noCoord, noOffice, noTime };
+        }
+
+        const review = createRouteReview();
+        let parsed = parseIncidentSheets(review);
+        if (review.rows.length) {
+          const assignments = await chooseImportRoutes(review.rows, review.names);
+          if (!assignments) {
+            if (beforeMixedFile) restoreExcelImport(beforeMixedFile);
+            msg.textContent = "Đã hủy nhập tệp.";
+            return null;
+          }
+          if (assignments.size) {
+            // Recompute office and coordinates before checking for duplicates.
+            parsed = parseIncidentSheets({ assignments });
+          }
+        }
+        const { batch, errs, notes, total, noCoord, noOffice, noTime } = parsed;
+        sheetInfo.push(...notes);
         if (
           !batch.length &&
           !total &&
@@ -5548,23 +5655,16 @@
           um = {};
         let outRange = 0;
         mr.added.forEach((i) => {
-          if (groupOf(i) !== "U") return;
-          if (knownRt.has(rk(renameRoute(i.route)))) outRange++;
-          else if (!(S.settings.routeAlias || {})[rk(i.route)]) {
+          const key = rk(renameRoute(i.route));
+          if (knownRt.has(key) && groupOf(i) === "U") outRange++;
+          else if (!review.known.has(key) && !(S.settings.routeAlias || {})[rk(i.route)]) {
             um[i.route] = (um[i.route] || 0) + 1;
           }
         });
         __unmatched = Object.keys(um);
-        const known = [
-          ...new Set(
-            [
-              ...S.routeReg.map((r) => r.road || r.route),
-              ...buildRouteIndex().values(),
-            ].filter(Boolean),
-          ),
-        ].sort((a, b) => a.localeCompare(b, "vi"));
-        const umHtml = __unmatched.length
-          ? `<details class="mt-1" open><summary class="cursor-pointer text-xs text-amber-800 font-semibold">${__unmatched.length} tuyến trong file chưa có trong danh mục tuyến (các vụ này đang ở “Chưa phân loại”) – chọn tuyến tương ứng rồi bấm Gán</summary><table class="t mt-1"><tr><th>Tuyến ghi trong file</th><th>Số vụ</th><th>Gán về tuyến</th><th></th></tr>${__unmatched.map((r, k) => `<tr><td>${esc(r)}</td><td class="text-center">${um[r]}</td><td><select id="al_${k}" class="inp"><option value="">— chọn tuyến —</option>${known.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join("")}</select></td><td><button class="btn orange" onclick="applyRouteAliasIdx(${k})">Gán</button></td></tr>`).join("")}</table></details>`
+        const known = review.names;
+        const umHtml = IS_ADMIN && __unmatched.length
+          ? `<details class="mt-1" open><summary class="cursor-pointer text-xs text-amber-800 font-semibold">${__unmatched.length} tên tuyến chưa gán. Nút Gán sẽ đổi tất cả vụ có cùng tên tuyến, kể cả vụ đã lưu trước đây, và ghi nhớ cho lần nhập sau.</summary><table class="t mt-1"><tr><th>Tuyến ghi trong file</th><th>Số vụ</th><th>Gán về tuyến</th><th></th></tr>${__unmatched.map((r, k) => `<tr><td>${esc(r)}</td><td class="text-center">${um[r]}</td><td><select id="al_${k}" class="inp"><option value="">— chọn tuyến —</option>${known.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join("")}</select></td><td><button class="btn orange" onclick="applyRouteAliasIdx(${k})">Gán</button></td></tr>`).join("")}</table></details>`
           : "";
         const warn = [
           outRange
@@ -8978,25 +9078,19 @@
         const status = $("excelLoadingStatus");
         status.textContent = "Đang đọc và xử lý file…";
         excelLoading.showModal();
-        let result;
         try {
           // Paint the dialog before synchronous workbook parsing starts.
           await new Promise((resolve) =>
             requestAnimationFrame(() => requestAnimationFrame(resolve)),
           );
-          result = await processExcelImport(operation, status);
+          return await processExcelImport(operation, status);
         } finally {
           excelLoading.close();
         }
-        if (result !== null && result !== false) {
-          alert("Đã lưu dữ liệu Excel vào cơ sở dữ liệu thành công.");
-        }
-        return result;
       }
 
-      async function processExcelImport(operation, status) {
-        if (!backendConnected) await loadBackendData();
-        const previous = structuredClone({
+      function excelImportSnapshot() {
+        return structuredClone({
           incidents: S.incidents,
           settings: S.settings,
           routeSheets: S.routeSheets,
@@ -9006,18 +9100,24 @@
           reports: S.reports,
           companies: S.companies,
         });
-        const restore = () => {
-          Object.assign(S, previous);
-          renderRoutes();
-          renderReg();
-          renderMonthly();
-          renderAll();
-        };
+      }
+
+      function restoreExcelImport(previous) {
+        Object.assign(S, previous);
+        renderRoutes();
+        renderReg();
+        renderMonthly();
+        renderAll();
+      }
+
+      async function processExcelImport(operation, status) {
+        if (!backendConnected) await loadBackendData();
+        const previous = excelImportSnapshot();
         excelImportDepth++;
         try {
           const result = await operation();
           if (result === null || result === false) {
-            restore();
+            restoreExcelImport(previous);
             return result;
           }
           status.textContent = "Đang lưu dữ liệu lên máy chủ…";
@@ -9040,7 +9140,7 @@
           }
           return result;
         } catch (error) {
-          restore();
+          restoreExcelImport(previous);
           throw error;
         } finally {
           excelImportDepth--;
