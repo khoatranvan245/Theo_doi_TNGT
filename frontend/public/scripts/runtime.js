@@ -8965,12 +8965,36 @@
         await loadSharedState(shared);
         backendConnected = true;
       }
+      const excelLoading = $("excelLoading");
+      excelLoading.addEventListener("cancel", (event) => event.preventDefault());
+
       async function withExcelImport(operation, employeeIncidentImport = false) {
         if (IS_EMPLOYEE && !employeeIncidentImport) {
           throw new Error(
             "Nhân viên chỉ được nhập vụ TNGT bằng biểu mẫu hoặc Excel.",
           );
         }
+        if (excelLoading.open) return;
+        const status = $("excelLoadingStatus");
+        status.textContent = "Đang đọc và xử lý file…";
+        excelLoading.showModal();
+        let result;
+        try {
+          // Paint the dialog before synchronous workbook parsing starts.
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          );
+          result = await processExcelImport(operation, status);
+        } finally {
+          excelLoading.close();
+        }
+        if (result !== null && result !== false) {
+          alert("Đã lưu dữ liệu Excel vào cơ sở dữ liệu thành công.");
+        }
+        return result;
+      }
+
+      async function processExcelImport(operation, status) {
         if (!backendConnected) await loadBackendData();
         const previous = structuredClone({
           incidents: S.incidents,
@@ -8996,6 +9020,7 @@
             restore();
             return result;
           }
+          status.textContent = "Đang lưu dữ liệu lên máy chủ…";
           if (IS_EMPLOYEE) {
             const previousIds = new Set(previous.incidents.map(({ id }) => id));
             const additions = S.incidents.filter(
@@ -9013,7 +9038,6 @@
               },
             });
           }
-          alert("Đã lưu dữ liệu Excel vào cơ sở dữ liệu thành công.");
           return result;
         } catch (error) {
           restore();

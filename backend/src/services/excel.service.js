@@ -29,13 +29,17 @@ export async function getExcelData(prisma) {
   return saved?.data ?? excelImportData({});
 }
 
-export async function saveExcelData(prisma, input) {
-  const data = excelImportData(input);
-  await prisma.excelImportState.upsert({
+function upsertExcelState(prisma, data) {
+  return prisma.excelImportState.upsert({
     where: { id: "primary" },
     create: { id: "primary", data },
     update: { data },
+    select: { id: true },
   });
+}
+
+export async function saveExcelData(prisma, input) {
+  await upsertExcelState(prisma, excelImportData(input));
 }
 
 export async function importExcel(prisma, input) {
@@ -44,15 +48,11 @@ export async function importExcel(prisma, input) {
   }
   const incidents = incidentList(input.incidents);
   const excelData = excelImportData(input.excelData);
-  await prisma.$transaction(async (transaction) => {
-    await transaction.incident.deleteMany();
-    if (incidents.length) {
-      await transaction.incident.createMany({ data: incidents });
-    }
-    await transaction.excelImportState.upsert({
-      where: { id: "primary" },
-      create: { id: "primary", data: excelData },
-      update: { data: excelData },
-    });
-  });
+  // Keep all writes atomic without the interactive transaction timeout.
+  const writes = [prisma.incident.deleteMany()];
+  if (incidents.length) {
+    writes.push(prisma.incident.createMany({ data: incidents }));
+  }
+  writes.push(upsertExcelState(prisma, excelData));
+  await prisma.$transaction(writes);
 }

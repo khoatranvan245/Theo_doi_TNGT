@@ -4,6 +4,11 @@
     <script type="application/json" id="preloadReports">
       []
     </script>
+    <dialog id="excelLoading" aria-labelledby="excelLoadingStatus">
+      <div class="excel-spinner" aria-hidden="true"></div>
+      <strong id="excelLoadingStatus" role="status">Đang xử lý file…</strong>
+      <p>Vui lòng giữ trang này mở cho đến khi hoàn tất.</p>
+    </dialog>
     <div
       id="regModal"
       class="hidden fixed inset-0 z-[4000] flex items-start justify-center overflow-auto p-4"
