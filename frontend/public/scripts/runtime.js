@@ -7274,7 +7274,7 @@
           }));
       }
       const rfLabel = (r) =>
-        `${r.route}${r.office ? " [" + r.office + "]" : ""}${r.kmFrom != null ? ` (Km ${r.kmFrom}–${r.kmTo})` : ""}${normMg(r.mgmt) === MG_B ? " – BOT/DNDA" : ""}`;
+        `${String(r.label ?? "").trim() || r.route}${r.office ? " [" + r.office + "]" : ""}${r.kmFrom != null ? ` (Km ${r.kmFrom}–${r.kmTo})` : ""}${normMg(r.mgmt) === MG_B ? " – BOT/DNDA" : ""}`;
       function openRouteFix() {
         const is = routeIssues();
         RFIX.items = is;
@@ -7295,7 +7295,7 @@
             const sg = sugOf(it).slice(0, 5),
               ids = new Set(sg.map((x) => x.i));
             return `<tr><td>${esc(it.office || "—")}</td><td class="font-semibold">${esc(it.route)}${isJunkRoute(it.route) ? ' <span class="badge" style="background:#dc2626">không phải tên tuyến</span>' : ""}</td><td class="text-center">${it.n}</td><td class="text-center text-xs">${it.kmMax >= 0 ? `${it.kmMin}–${it.kmMax}` : ""}</td><td class="text-xs">${it.type === "km" ? "Tuyến có trong danh mục nhưng lý trình nằm ngoài các đoạn đã khai báo" : "Tên tuyến chưa có trong danh mục"}</td>
-      <td><select id="rf_${k}" class="inp" style="min-width:260px"><option value="">— chọn tuyến trong danh mục —</option>${sg.length ? `<optgroup label="Đề xuất">${sg.map((x, j) => `<option value="${x.i}" ${j === 0 ? "selected" : ""}>${esc(rfLabel(x.r))}</option>`).join("")}</optgroup>` : ""}<optgroup label="Tất cả các tuyến trong Danh mục tuyến">${all
+      <td><select id="rf_${k}" class="inp" style="min-width:260px;width:max-content"><option value="">— chọn tuyến trong danh mục —</option>${sg.length ? `<optgroup label="Đề xuất">${sg.map((x, j) => `<option value="${x.i}" ${j === 0 ? "selected" : ""}>${esc(rfLabel(x.r))}</option>`).join("")}</optgroup>` : ""}<optgroup label="Tất cả các tuyến trong Danh mục tuyến">${all
         .filter((x) => !ids.has(x.i))
         .map((x) => `<option value="${x.i}">${esc(rfLabel(x.r))}</option>`)
         .join("")}</optgroup></select></td>

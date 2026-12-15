@@ -65,6 +65,30 @@ function setup(values, action = "apply") {
 const header = ["Ngày giờ", "Tuyến đường", "Km"];
 const row = name => ["2026-11-07 14:30", name, 10];
 
+test("route fix shows full segment names in suggestions and remaining options", () => {
+  const { context, elements, S } = setup([]);
+  const route = "Đường Hồ Chí Minh - Gia Lai";
+  S.routeReg = [
+    { route, label: route + " (TT. Pleiku)", office: "III.1", kmFrom: 0, kmTo: 10 },
+    { route, label: route + " (Đoạn A & B)" },
+    { route: "QL.24", label: " " },
+  ];
+  elements.routeFixBody = {};
+  elements.routeFixModal = { classList: { add() {} } };
+  Object.assign(context, {
+    MG_B: "BOT",
+    routeIssues: () => [{ route: "Hồ Chí Minh", n: 1, type: "name" }],
+    routeSuggest: () => [{ reg: S.routeReg[0] }],
+    RFIX: {},
+  });
+  vm.runInContext(section("const rfLabel =", "function closeRouteFix()"), context);
+  context.openRouteFix();
+  const html = elements.routeFixBody.innerHTML;
+  assert.ok(html.includes(`value="0" selected>${route} (TT. Pleiku) [III.1] (Km 0–10)</option>`));
+  assert.ok(html.includes(`value="1">${route} (Đoạn A &amp; B)</option>`));
+  assert.ok(html.includes('value="2">QL.24</option>'));
+});
+
 test("review uses sheet and row, then recalculates office, coordinates and duplicates", async () => {
   const { elements, S, run } = setup(["QL.1", "QL.24", "QL.1"]);
   const result = await run({
