@@ -56,6 +56,12 @@ Mở URL Vite hiển thị trong terminal. Frontend dùng `/api` theo cấu hìn
 - `GET /api?action=users` và các action `createUser`, `updateUser`, `deleteUser` chỉ dành cho ADMIN.
 
 `replaceAll` xóa và thay thế toàn bộ danh sách nên chỉ sử dụng sau khi xác nhận dữ liệu. `bulk` bỏ qua bản ghi có ID đã tồn tại.
+## Prisma Client trên Vercel
+
+Khi deploy riêng backend, đặt Root Directory là `backend`. Dùng lệnh cài đặt mặc định hoặc `npm ci` và bật lifecycle scripts để `postinstall` chạy `prisma generate`. Sau khi thay đổi schema, kiểm tra build log có dòng `Generated Prisma Client`. Nếu bản deploy trước dùng client cũ, redeploy một lần với cache build đã tắt.
+
+Bước này chỉ tạo client. Migration PostgreSQL vẫn là bước riêng khi nâng cấp.
+
 ## Dữ liệu Excel
 
 Khi nâng cấp, hãy sao lưu PostgreSQL và tạm dừng ghi trên phiên bản cũ. Chạy `npx prisma generate` và `npx prisma migrate deploy` từ thư mục backend, sau đó triển khai backend và frontend cùng phiên bản. Không dùng `db push` cho bước chuyển dữ liệu vì lệnh này bỏ qua SQL chuyển đổi.

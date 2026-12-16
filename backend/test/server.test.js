@@ -2,6 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { canWriteAction } from "../src/middleware/auth.middleware.js";
 import { readFile } from "node:fs/promises";
+import prisma from "../src/config/prisma.js";
+
+test("generated Prisma Client exposes the models in the deployed schema", async () => {
+  const schema = await readFile(new URL("../prisma/schema.prisma", import.meta.url), "utf8");
+  for (const [, model] of schema.matchAll(/^model\s+(\w+)\s*\{/gm)) {
+    const name = model[0].toLowerCase() + model.slice(1);
+    assert.equal(typeof prisma[name]?.findUnique, "function",
+      `Missing Prisma Client model ${model}. Run npm run postinstall in backend.`);
+  }
+});
 
 test("PostgreSQL schema contains every field used by the legacy Sheets API", async () => {
   const schema = await readFile(new URL("../prisma/schema.prisma", import.meta.url), "utf8");
