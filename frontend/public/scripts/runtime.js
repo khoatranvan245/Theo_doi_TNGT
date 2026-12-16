@@ -4952,16 +4952,17 @@
         const cols = {};
         for (let r = 0; r < Math.min(aoa.length, 25); r++) {
           (aoa[r] || []).forEach((c, i) => {
-            const h = norm(String(c ?? "").replace(/\s+/g, " "));
+            const h = norm(String(c ?? "").replace(/\s+/g, " "))
+              .replace(/\s*\(\s*nguoi\s*\)$/, "");
             if (!h || h.length > 40) return;
             if (
               cols.deaths === undefined &&
-              /^(chet|so nguoi chet|tu vong)$/.test(h)
+              /^(?:(?:so )?nguoi )?(chet|tu vong)$/.test(h)
             )
               cols.deaths = i;
             else if (
               cols.injured === undefined &&
-              /^(bi thuong|so nguoi bi thuong)$/.test(h)
+              /^(?:(?:so )?nguoi )?bi thuong$/.test(h)
             )
               cols.injured = i;
             else if (
@@ -5106,23 +5107,20 @@
             });
             continue;
           }
-          // thiệt hại người
-          const nv = (t) => {
-            const x = String(t ?? "").trim();
-            return /^\d+$/.test(x) ? +x : null;
+          // Chỉ suy từ diễn biến khi thiếu hẳn cột tương ứng.
+          const casualtyCount = (column, pattern) => {
+            if (column !== undefined) return toInt(row[column]);
+            const match = story.match(pattern);
+            return match ? numWord(match[1]) || 0 : 0;
           };
-          let deaths = cols.deaths !== undefined ? nv(row[cols.deaths]) : null,
-            injured = cols.injured !== undefined ? nv(row[cols.injured]) : null;
-          const mD = story.match(
+          const deaths = casualtyCount(
+              cols.deaths,
               /(\d+|một|hai|ba|bốn|năm|sáu|bảy|tám|chín)\s*(?:người)?\s*(?:bị\s*)?(?:chết|tử vong)/i,
             ),
-            mI = story.match(
+            injured = casualtyCount(
+              cols.injured,
               /(\d+|một|hai|ba|bốn|năm|sáu|bảy|tám|chín)\s*(?:người)?\s*bị\s*thương/i,
             );
-          if (deaths === null || (deaths === 0 && mD))
-            deaths = mD ? numWord(mD[1]) || 0 : 0;
-          if (injured === null || (injured === 0 && mI))
-            injured = mI ? numWord(mI[1]) || 0 : 0;
           const office = location.office;
           if (!office) noOffice++;
           if (!dt.hasTime) noTime++;

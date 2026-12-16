@@ -153,6 +153,26 @@ test("a narrative with a date and chainage can be assigned a missing route", asy
   assert.equal(result.mr.added[0].m, 500);
 });
 
+test("narrative imports use the story only for missing casualty columns", async () => {
+  const story = "Vào lúc 14h30 ngày 07/11/2026 tại Km10+500 xảy ra vụ tai nạn giao thông làm 2 người chết và 3 người bị thương.";
+  for (const [titles, values, expected] of [
+    [["Chết (người)", "Bị thương (người)"], [0, 1], [0, 1]],
+    [["Chết", "Bị thương"], [1, "0"], [1, 0]],
+    [["Số người chết", "Số người bị thương"], ["", null], [0, 0]],
+    [["Chết (người)"], [0], [0, 3]],
+    [["Bị thương (người)"], [0], [2, 0]],
+    [[], [], [2, 3]],
+  ]) {
+    const { run } = setup(["QL.24"]);
+    const result = await run({ TNGT: [
+      ["Diễn biến", ...titles],
+      [story, ...values],
+    ] });
+    const incident = result.mr.added[0];
+    assert.deepEqual([incident.deaths, incident.injured], expected, titles.join(", "));
+  }
+});
+
 test("missing offices prompt even for known routes and are applied before merging", async () => {
   const { run, elements, S } = setup([
     { route: "", office: "III.3" },
