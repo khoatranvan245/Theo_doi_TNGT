@@ -27,7 +27,7 @@ import {
   sessionCookieOptions,
 } from "../middleware/auth.middleware.js";
 import { publicUser } from "../utils/auth.js";
-import { getSharedState, saveSharedState, StateConflict } from "../services/shared-state.service.js";
+import { getSharedState, saveSharedState } from "../services/shared-state.service.js";
 
 export async function getAction(request, response) {
   const action = request.query.action ?? "incidents";
@@ -53,8 +53,12 @@ export async function getAction(request, response) {
     }));
     return response.json({ ok: true, data: classifyBlackspots(incidents) });
   }
+  if (action === "excelHistory") {
+    const data = await prisma.excelImport.findMany({ orderBy: { id: "desc" }, take: 100 });
+    return response.json({ ok: true, data });
+  }
   if (action === "excelData") {
-    return response.json({ ok: true, data: await getExcelData(prisma) });
+    return response.json({ ok: true, data: await getExcelData(prisma, request.query.scope) });
   }
   return response.status(400).json({ ok: false, error: "Action không hợp lệ" });
 }
@@ -93,23 +97,20 @@ export async function postAction(request, response) {
     return response.json({ ok: true });
   }
   if (action === "saveSharedState") {
-    try {
-      return response.json({ ok: true, data: await saveSharedState(prisma, data) });
-    } catch (error) {
-      if (error instanceof StateConflict) {
-        return response.status(409).json({ ok: false, error: error.message });
-      }
-      throw error;
-    }
+    return response.json({ ok: true, data: await saveSharedState(prisma, data) });
   }
   if (action === "add") {
     await addIncident(prisma, data);
   } else if (action === "bulk" || action === "replaceAll") {
-    await saveIncidentList(prisma, action, data);
+    const source = action === "bulk" && request.body.files
+      ? { files: request.body.files, userId: request.authSession.user.id }
+      : undefined;
+    await saveIncidentList(prisma, action, data, source);
   } else if (action === "saveExcelData") {
-    await saveExcelData(prisma, data);
+    return response.json({ ok: true, data: await saveExcelData(prisma, data) });
   } else if (action === "importExcel") {
-    await importExcel(prisma, data);
+    const result = await importExcel(prisma, data, request.authSession.user.id);
+    return response.json({ ok: true, data: result });
   } else if (action === "update") {
     const result = await updateIncident(prisma, data);
     if (result.count === 0) {

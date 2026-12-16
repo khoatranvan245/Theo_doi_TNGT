@@ -1,58 +1,184 @@
+import { isDeepStrictEqual } from "node:util";
 import { InputError } from "../utils/errors.js";
 import { incidentList } from "./incident.service.js";
+import { StateConflict } from "./shared-state.service.js";
+
+// Position preserves the order of sheets, segments and reports in older backups.
+const tables = {
+  routeReg: ["routeSegment", "route road office kmFrom kmTo len mgmt project"],
+  routeSheets: ["excelSheet", "key name file office headerRow aoa"],
+  companies: ["company", "office short name"],
+  reports: ["monthlyReport", "key office start end label file sheet deaths injured"],
+  regDel: ["deletedRoute"],
+  routeMap: ["excelColumnMapping"],
+};
+const keys = Object.keys(tables);
+const object = v => v !== null && typeof v === "object" && !Array.isArray(v);
+
+function encode(key, item, position) {
+  if (key === "regDel") {
+    if (typeof item !== "string") throw new InputError("Khóa tuyến đã xóa không hợp lệ");
+    return { position, key: item };
+  }
+  if (!object(item)) throw new InputError("Dòng Excel không hợp lệ: " + key);
+  if (key === "routeReg" && typeof item.route !== "string") throw new InputError("Thiếu tên tuyến");
+  if (key === "routeSheets" && !Array.isArray(item.aoa)) throw new InputError("Thiếu dữ liệu sheet");
+  const extra = { ...item };
+  const row = { position, extra };
+  for (const name of tables[key][1].split(" ")) {
+    const value = item[name];
+    if (value != null && name !== "aoa") {
+      const valid = ["kmFrom", "kmTo", "len"].includes(name) ? Number.isFinite(value)
+        : ["deaths", "injured", "headerRow"].includes(name) ? Number.isSafeInteger(value)
+        : typeof value === "string";
+      if (!valid) throw new InputError("Giá trị Excel không hợp lệ: " + key + "." + name);
+    }
+    row[name] = value ?? null;
+    if (value != null) delete extra[name];
+  }
+  return row;
+}
+
+function decode({ position, extra, ...columns }) {
+  return { ...extra, ...Object.fromEntries(Object.entries(columns).filter(([, v]) => v !== null)) };
+}
 
 export function excelImportData(input) {
-  if (!input || typeof input !== "object" || Array.isArray(input)) {
-    throw new InputError("Dữ liệu Excel không hợp lệ");
-  }
-  const arrays = ["routeSheets", "routeReg", "regDel", "reports", "companies"];
+  if (!object(input)) throw new InputError("Dữ liệu Excel không hợp lệ");
   const data = {};
-  for (const field of arrays) {
-    const value = input[field] ?? [];
-    if (!Array.isArray(value)) {
-      throw new InputError(`Trường ${field} phải là một danh sách`);
+  for (const key of keys) {
+    const value = input[key] ?? (key === "routeMap" ? {} : []);
+    if (key === "routeMap" ? !object(value) : !Array.isArray(value)) {
+      throw new InputError("Trường Excel không hợp lệ: " + key);
     }
-    data[field] = value;
+    data[key] = value;
   }
-  const routeMap = input.routeMap ?? {};
-  if (!routeMap || typeof routeMap !== "object" || Array.isArray(routeMap)) {
-    throw new InputError("Trường routeMap phải là một đối tượng");
-  }
-  data.routeMap = routeMap;
   return data;
 }
 
-export async function getExcelData(prisma) {
-  const saved = await prisma.excelImportState.findUnique({
-    where: { id: "primary" },
-  });
-  return saved?.data ?? excelImportData({});
+async function readCollection(tx, key) {
+  if (key === "routeMap") {
+    const rows = await tx.excelColumnMapping.findMany();
+    return Object.fromEntries(rows.map(r => [r.key, r.columns]));
+  }
+  const rows = await tx[tables[key][0]].findMany({ orderBy: { position: "asc" } });
+  return key === "regDel" ? rows.map(r => r.key) : rows.map(decode);
 }
 
-function upsertExcelState(prisma, data) {
-  return prisma.excelImportState.upsert({
-    where: { id: "primary" },
-    create: { id: "primary", data },
-    update: { data },
-    select: { id: true },
-  });
+// Only send distinct names required by filters, without transferring worksheet cells.
+async function sheetNames(tx) {
+  const rows = await tx.$queryRaw`
+    SELECT DISTINCT btrim(cell ->> (m.columns->>'name')::int) AS name
+    FROM "ExcelSheet" s
+    JOIN "ExcelColumnMapping" m ON m.key = COALESCE(NULLIF(s.key, ''), s.name)
+    CROSS JOIN LATERAL jsonb_array_elements(s.aoa) WITH ORDINALITY AS cells(cell, n)
+    WHERE m.columns->>'name' ~ '^[0-9]{1,6}$' AND n > COALESCE(s."headerRow", 0) + 1
+  `;
+  return rows.map(r => r.name).filter(Boolean);
+}
+
+export async function getExcelData(prisma, scope = "all") {
+  const scopes = {
+    all: keys,
+    overview: ["routeReg", "companies"],
+    sheets: ["routeSheets", "routeMap", "regDel"],
+    reports: ["reports"],
+  };
+  if (typeof scope !== "string" || !Object.hasOwn(scopes, scope)) throw new InputError("Nhóm Excel không hợp lệ");
+  return prisma.$transaction(async tx => {
+    const revision = await tx.excelRevision.findUnique({ where: { id: 1 } });
+    if (!revision) throw new InputError("Cần chạy migration dữ liệu Excel trên máy chủ");
+    const result = { version: revision.version };
+    for (const key of scopes[scope]) result[key] = await readCollection(tx, key);
+    if (scope === "overview") {
+      result.periods = await tx.monthlyReport.findMany({
+        select: { start: true, label: true }, orderBy: { position: "asc" },
+      });
+      result.routeNames = await sheetNames(tx);
+    }
+    return result;
+  }, { isolationLevel: "RepeatableRead", timeout: 30000 });
+}
+
+function prepare(input) {
+  if (!Number.isSafeInteger(input?.version) || input.version < 0) throw new StateConflict();
+  const changes = input.changes;
+  if (!object(changes)) throw new InputError("Thiếu dữ liệu Excel thay đổi");
+  const writes = [];
+  for (const key of Object.keys(changes)) {
+    if (!Object.hasOwn(tables, key) || changes[key] == null) throw new InputError("Nhóm Excel không hợp lệ");
+    const value = excelImportData(changes)[key];
+    const rows = key === "routeMap"
+      ? Object.entries(value).map(([key, columns]) => {
+          if (!object(columns)) throw new InputError("Ánh xạ cột không hợp lệ");
+          return { key, columns };
+        })
+      : value.map((item, i) => encode(key, item, i));
+    writes.push({ key, rows });
+  }
+  return writes;
+}
+
+async function syncCollection(tx, { key, rows }) {
+  const model = tx[tables[key][0]];
+  const id = key === "routeMap" ? "key" : "position";
+  const existing = new Map((await model.findMany()).map(row => [row[id], row]));
+  const changed = [];
+  for (const row of rows) {
+    if (!isDeepStrictEqual(row, existing.get(row[id]))) changed.push(row);
+    else existing.delete(row[id]);
+  }
+  if (key === "routeReg" && changed.length) {
+    const names = new Set(changed.map(row => row.route));
+    await tx.route.createMany({ data: [...names].map(name => ({ name })), skipDuplicates: true });
+  }
+  // Replace only changed positions and remove rows missing from this collection.
+  if (existing.size) await model.deleteMany({ where: { [id]: { in: [...existing.keys()] } } });
+  if (changed.length) await model.createMany({ data: changed });
+  if (key === "routeReg") await tx.route.deleteMany({ where: { segments: { none: {} } } });
+}
+
+async function commit(prisma, input, imported) {
+  const writes = prepare(input);
+  return prisma.$transaction(async tx => {
+    const lock = await tx.excelRevision.updateMany({
+      where: { id: 1, version: input.version }, data: { version: { increment: 1 } },
+    });
+    if (!lock.count) throw new StateConflict();
+    const version = input.version + 1;
+    for (const write of writes) await syncCollection(tx, write);
+    if (imported) {
+      const { incidents, previous, files, userId } = imported;
+      const additions = [];
+      for (const incident of incidents) {
+        const original = previous.get(incident.id);
+        if (!original) {
+          additions.push(incident);
+          continue;
+        }
+        const result = await tx.incident.updateMany({ where: original, data: incident });
+        if (!result.count) throw new StateConflict();
+      }
+      if (additions.length) await tx.incident.createMany({ data: additions });
+      await tx.excelImport.create({ data: {
+        revision: version, files, userId, incidentCount: incidents.length,
+        collections: writes.map(w => w.key),
+      } });
+    }
+    return { version };
+  }, { timeout: 60000 });
 }
 
 export async function saveExcelData(prisma, input) {
-  await upsertExcelState(prisma, excelImportData(input));
+  return commit(prisma, input);
 }
 
-export async function importExcel(prisma, input) {
-  if (!Array.isArray(input?.incidents)) {
-    throw new InputError("data.incidents phải là một danh sách");
+export async function importExcel(prisma, input, userId) {
+  const incidents = incidentList(input?.incidents);
+  const previous = new Map(incidentList(input.previous ?? []).map(row => [row.id, row]));
+  const files = input.files ?? [];
+  if (!Array.isArray(files) || files.some(file => typeof file !== "string")) {
+    throw new InputError("Tên file nhập không hợp lệ");
   }
-  const incidents = incidentList(input.incidents);
-  const excelData = excelImportData(input.excelData);
-  // Keep all writes atomic without the interactive transaction timeout.
-  const writes = [prisma.incident.deleteMany()];
-  if (incidents.length) {
-    writes.push(prisma.incident.createMany({ data: incidents }));
-  }
-  writes.push(upsertExcelState(prisma, excelData));
-  await prisma.$transaction(writes);
+  return commit(prisma, input.excelData, { incidents, previous, files, userId });
 }

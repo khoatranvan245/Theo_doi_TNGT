@@ -61,34 +61,23 @@ test("bulk incident imports skip existing IDs and only create new rows", async (
   assert.equal(created[0].narrative, "new incident");
 });
 
-test("Excel import submits one ordered batch after validation, including empty imports", async () => {
-  const batches = [];
+test("Excel imports validate before writing and reject stale workbooks", async () => {
+  let transactions = 0;
   const prisma = {
-    incident: {
-      deleteMany: () => "delete",
-      createMany: ({ data }) => ({ insert: data }),
+    $transaction: async operation => {
+      transactions++;
+      return operation({ excelRevision: { updateMany: async () => ({ count: 0 }) } });
     },
-    excelImportState: { upsert: (args) => ({ upsert: args }) },
-    $transaction: (writes) => batches.push(writes),
   };
-  const excelData = { reports: [{ id: "report" }] };
-  const row = { id: " incident-1 " };
+  const excelData = { version: 1, changes: { reports: [{ key: "report" }] } };
+  const row = { id: "incident-1" };
   await assert.rejects(importExcel(prisma, { incidents: [row, row], excelData }), /bị lặp/);
-  assert.equal(batches.length, 0);
-
-  await importExcel(prisma, { incidents: [row], excelData });
-  await importExcel(prisma, { incidents: [], excelData });
-  const data = excelImportData(excelData);
-  const state = { upsert: {
-    where: { id: "primary" },
-    create: { id: "primary", data },
-    update: { data },
-    select: { id: true },
-  } };
-  assert.deepEqual(batches, [
-    ["delete", { insert: [incidentData(row)] }, state],
-    ["delete", state],
-  ]);
+  await assert.rejects(importExcel(prisma, { incidents: [], excelData: {
+    version: 1, changes: { routeReg: [{}] },
+  } }), /tên tuyến/);
+  assert.equal(transactions, 0);
+  await assert.rejects(importExcel(prisma, { incidents: [row], excelData }), /đã thay đổi/);
+  assert.equal(transactions, 1);
 });
 
 test("Excel service supplies empty defaults and validates persisted data shape", () => {

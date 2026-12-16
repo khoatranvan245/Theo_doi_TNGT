@@ -1,7 +1,11 @@
+import { StateConflict } from "../services/shared-state.service.js";
 import { Prisma } from "@prisma/client";
 import { InputError } from "../utils/errors.js";
 
 export function errorHandler(error, _request, response, _next) {
+  if (error instanceof StateConflict) {
+    return response.status(409).json({ ok: false, error: error.message });
+  }
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
     if (error.meta?.target?.includes?.("email")) {
       return response.status(409).json({ ok: false, error: "Email này đã được sử dụng" });

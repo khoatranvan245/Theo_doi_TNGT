@@ -4033,12 +4033,12 @@
           : '<span class="text-green-700">Đã lưu cục bộ.</span>';
         if (!isEdit) clearForm();
       }
-      function editIncident(id) {
+      async function editIncident(id) {
         const i = S.incidents.find((x) => x.id === id);
         if (!i) return;
+        if (!(await show("entry"))) return;
         editingId = id;
         levelTouched = true;
-        show("entry");
         $("entryTitle").textContent = "Sửa vụ TNGT";
         $("e-datetime").value = i.datetime;
         $("e-route").value = i.route;
@@ -5822,7 +5822,7 @@
         const f = e.target.files[0];
         if (!f) return;
         try {
-          await withExcelImport(() => importIncidentsFile(f), true);
+          await withExcelImport(() => importIncidentsFile(f), true, [f.name]);
         } catch (err) {
           console.error(err);
           $("impIncMsg").innerHTML =
@@ -6158,6 +6158,10 @@
           });
       }
       function importedRouteNames() {
+        if (backendConnected && !excelStore.has("sheets")) {
+          return excelStore.routeNames().map(renameRoute)
+            .filter(n => n && n.length < 60 && !isExcluded(n));
+        }
         const s = new Set();
         S.routeSheets.forEach((sh) => {
           const m = S.routeMap[mk(sh)];
@@ -6207,7 +6211,7 @@
               });
             }
             return importRouteSheets(f.name, sheets, $("impOffice").value);
-          });
+          }, false, [f.name]);
         } catch (err) {
           $("routeMsg").innerHTML =
             '<span class="text-red-700">Lỗi khi nhập file: ' +
@@ -6607,7 +6611,8 @@
         });
         return { regs, incs, rows };
       }
-      function editRoadDash(k) {
+      async function editRoadDash(k) {
+        if (!(await ensureExcelData("sheets"))) return;
         const t = RPR[k];
         if (!t) return;
         const m = pMembers(t.office, t.road);
@@ -6742,7 +6747,8 @@
           `Đã đổi tên tuyến “${road}” → “${nn}”: ${nSheet} dòng số liệu tuyến, ${m.regs.length} đoạn danh mục, ${nInc} vụ TNGT (số liệu giữ nguyên)`,
         );
       }
-      function delRoadDash(k) {
+      async function delRoadDash(k) {
+        if (!(await ensureExcelData("sheets"))) return;
         const t = RPR[k];
         if (!t) return;
         const m = pMembers(t.office, t.road),
@@ -6855,7 +6861,8 @@
         $("rdModal").classList.remove("on");
         RDM = null;
       }
-      function editRouteDash(k) {
+      async function editRouteDash(k) {
+        if (!(await ensureExcelData("sheets"))) return;
         const t = RDR[k];
         if (!t) return;
         const m = rdMembers(t.office, t.route);
@@ -6960,7 +6967,8 @@
           `Đã đổi tên tuyến “${route}” → “${nn}”: ${nSheet} dòng số liệu tuyến, ${m.regs.length} đoạn danh mục, ${nInc} vụ TNGT`,
         );
       }
-      function delRouteDash(k) {
+      async function delRouteDash(k) {
+        if (!(await ensureExcelData("sheets"))) return;
         const t = RDR[k];
         if (!t) return;
         const m = rdMembers(t.office, t.route),
@@ -7031,7 +7039,8 @@
       }
 
       /* ============ XÓA TOÀN BỘ DỮ LIỆU ĐỂ NHẬP MỚI LẠI (có sao lưu trước, xác nhận bằng cách gõ XÓA, không tự nạp lại dữ liệu cũ) ============ */
-      function openWipeAll() {
+      async function openWipeAll() {
+        if (!(await ensureExcelData("sheets", "reports"))) return;
         const n = S.incidents.filter((i) => !i.demo).length;
         $("wipeBody").innerHTML =
           `<div class="flex justify-between items-start gap-2 mb-2"><h3 class="font-bold text-red-700">Xóa toàn bộ dữ liệu để nhập mới lại</h3><button class="btn gray" onclick="closeWipeAll()">Đóng</button></div>
@@ -7060,7 +7069,7 @@
         }
         const c = (id) => $(id).checked,
           done = [];
-        if (c("wBackup")) backupJSON();
+        if (c("wBackup") && !(await backupJSON())) return;
         if (c("wInc")) {
           const n = S.incidents.length;
           S.incidents = [];
@@ -7876,6 +7885,25 @@
         );
         XLSX.writeFile(wb, "danh_sach_ten_tuyen_duong.xlsx");
       }
+      async function showExcelHistory() {
+        if (!IS_ADMIN || !$("excelHistory").open) return;
+        const box = $("excelHistoryRows");
+        box.textContent = "Đang tải lịch sử…";
+        try {
+          const rows = await gsGet("excelHistory");
+          if (!rows.length) {
+            box.textContent = "Chưa có lần nhập nào kể từ khi cập nhật.";
+            return;
+          }
+          box.innerHTML = `<table class="t"><thead><tr><th>Thời điểm</th><th>Tệp</th>
+            <th>Số vụ thêm hoặc cập nhật</th></tr></thead><tbody>${rows.map(row =>
+              `<tr><td>${esc(new Date(row.importedAt).toLocaleString("vi-VN"))}</td>
+              <td>${esc(row.files.join(", "))}</td><td>${row.incidentCount}</td></tr>`
+            ).join("")}</tbody></table>`;
+        } catch (error) {
+          box.textContent = error.message;
+        }
+      }
       function renderRoutes() {
         renderRouteNames();
         const box = $("routeSheets");
@@ -8524,7 +8552,8 @@
         );
         XLSX.writeFile(wb, "danh_sach_TNGT.xlsx");
       }
-      function exportReportXlsx() {
+      async function exportReportXlsx() {
+        if ($("rIncRoutes").checked && !(await ensureExcelData("sheets"))) return;
         const list = filtered(),
           wb = XLSX.utils.book_new(),
           bs = classifyBlackSpots(filtered({ noDate: true }));
@@ -8806,14 +8835,41 @@
       }
 
       /* ============ BACKEND / GOOGLE SHEETS ============ */
-      const excelDataSnapshot = () => ({
-        routeSheets: S.routeSheets,
-        routeMap: S.routeMap,
-        routeReg: S.routeReg,
-        regDel: S.regDel,
-        reports: S.reports,
-        companies: S.companies,
-      });
+      const excelStore = window.TNGT_CREATE_EXCEL_STORE(S, gsGet, gsPost);
+
+      let sheetsInitialized = false;
+      async function ensureExcelData(...scopes) {
+        try {
+          await backendWriteQueue.catch(() => {});
+          await Promise.all(scopes.map(scope => excelStore.load(scope)));
+          if (excelStore.has("sheets") && !sheetsInitialized) {
+            // Loading a tab must not persist inferred columns or replace incidents.
+            const wasInitializing = initializingApplication;
+            initializingApplication = true;
+            try {
+              let fixed = false;
+              for (const sheet of S.routeSheets) {
+                if (completeMap(sheet)) fixed = true;
+              }
+              if (fixed && IS_ADMIN) {
+                applyRegFromExcel(true);
+                applyCompanies();
+                refreshIncidentCoords();
+              }
+              populateFilters();
+              renderRoutes();
+              sheetsInitialized = true;
+            } finally {
+              initializingApplication = wasInitializing;
+            }
+          }
+          return true;
+        } catch (error) {
+          toast(error.message);
+          return false;
+        }
+      }
+
       function queueBackendWrite(write, errorMessage) {
         const pending = backendWriteQueue.catch(() => {}).then(write);
         backendWriteQueue = pending;
@@ -8825,9 +8881,8 @@
       }
       function scheduleExcelDataSave() {
         if (!backendConnected || excelImportDepth || initializingApplication) return;
-        const data = structuredClone(excelDataSnapshot());
         return queueBackendWrite(
-          () => gsPost({ action: "saveExcelData", data }),
+          () => excelStore.save(),
           "Không lưu được dữ liệu Excel lên backend",
         );
       }
@@ -8851,9 +8906,10 @@
         if (!r.ok || !j.ok) throw new Error(j.error || `Lỗi API (${r.status})`);
         return j;
       }
-      async function gsGet(action) {
+      async function gsGet(action, scope) {
         const r = await fetch(
-          window.TNGT_API_URL("?action=" + encodeURIComponent(action)),
+          window.TNGT_API_URL("?action=" + encodeURIComponent(action) +
+            (scope ? "&scope=" + encodeURIComponent(scope) : "")),
           { credentials: "include" },
         );
         const j = await r.json();
@@ -9035,37 +9091,20 @@
         }
       }
       async function loadBackendData() {
-        const [incidents, excelData, shared] = await Promise.all([
+        const [incidents, shared] = await Promise.all([
           gsGet("incidents"),
-          gsGet("excelData"),
           gsGet("sharedState"),
+          excelStore.load("overview"),
         ]);
-        if (
-          !Array.isArray(incidents) ||
-          !excelData ||
-          !Array.isArray(excelData.routeSheets) ||
-          !Array.isArray(excelData.routeReg) ||
-          !Array.isArray(excelData.reports)
-        ) {
-          throw new Error("Backend chưa hỗ trợ lưu dữ liệu Excel; hãy cập nhật backend.");
-        }
-        S.incidents = incidents.map((incident) => ({
-          ...incident,
-          demo: false,
-        }));
-        S.routeSheets = excelData.routeSheets;
-        S.routeMap = excelData.routeMap || {};
-        S.routeReg = excelData.routeReg;
-        S.regDel = excelData.regDel || [];
-        S.reports = excelData.reports;
-        S.companies = excelData.companies || [];
+        if (!Array.isArray(incidents)) throw new Error("Danh sách vụ không hợp lệ");
+        S.incidents = incidents.map(incident => ({ ...incident, demo: false }));
         await loadSharedState(shared);
         backendConnected = true;
       }
       const excelLoading = $("excelLoading");
       excelLoading.addEventListener("cancel", (event) => event.preventDefault());
 
-      async function withExcelImport(operation, employeeIncidentImport = false) {
+      async function withExcelImport(operation, employeeIncidentImport = false, files = []) {
         if (IS_EMPLOYEE && !employeeIncidentImport) {
           throw new Error(
             "Nhân viên chỉ được nhập vụ TNGT bằng biểu mẫu hoặc Excel.",
@@ -9080,7 +9119,7 @@
           await new Promise((resolve) =>
             requestAnimationFrame(() => requestAnimationFrame(resolve)),
           );
-          return await processExcelImport(operation, status);
+          return await processExcelImport(operation, status, files);
         } finally {
           excelLoading.close();
         }
@@ -9107,8 +9146,9 @@
         renderAll();
       }
 
-      async function processExcelImport(operation, status) {
+      async function processExcelImport(operation, status, files) {
         if (!backendConnected) await loadBackendData();
+        if (!(await ensureExcelData("sheets", "reports"))) return false;
         const previous = excelImportSnapshot();
         excelImportDepth++;
         try {
@@ -9125,16 +9165,19 @@
             );
             S.incidents = [...previous.incidents, ...additions];
             renderAll();
-            await gsPost({ action: "bulk", data: additions });
+            await gsPost({ action: "bulk", data: additions, files });
           } else {
-            await gsPost({
-              action: "importExcel",
-              data: {
-                incidents: S.incidents.filter((incident) => !incident.demo),
-                excelData: excelDataSnapshot(),
-              },
-            });
+            const original = new Map(previous.incidents.map(row => [row.id, row]));
+            const incidents = S.incidents.filter(row =>
+              !row.demo && JSON.stringify(row) !== JSON.stringify(original.get(row.id)),
+            );
+            await queueBackendWrite(() => excelStore.save({
+              incidents,
+              previous: incidents.map(row => original.get(row.id)).filter(Boolean),
+              files,
+            }), "Không lưu được file Excel");
           }
+          if (IS_ADMIN && $("excelHistory").open) showExcelHistory();
           return result;
         } catch (error) {
           restoreExcelImport(previous);
@@ -9146,7 +9189,8 @@
           }
         }
       }
-      function backupJSON() {
+      async function backupJSON() {
+        if (!(await ensureExcelData("sheets", "reports"))) return;
         const d = new Date(),
           data = {
             app: "TNGT-Khu-QLDB-III",
@@ -9171,6 +9215,7 @@
         toast(
           `Đã sao lưu ${S.incidents.length} vụ TNGT cùng danh mục tuyến, báo cáo tháng, DNDA và hồ sơ xử lý`,
         );
+        return true;
       }
       $("restoreFile").addEventListener("change", async (e) => {
         const f = e.target.files[0];
@@ -9287,9 +9332,17 @@
         ["report", "Báo cáo"],
         ["settings", "Cài đặt"],
       ];
-      function show(id) {
+      let navigationId = 0;
+      async function show(id) {
         if (!IS_ADMIN && HIDDEN_TABS.has(id)) return;
         if (!$("tab-" + id)) return;
+        if (!backendConnected) return;
+        const request = ++navigationId;
+        const scopes = [];
+        if (["map", "entry", "routes", "settings"].includes(id)) scopes.push("sheets");
+        if (["monthly", "settings"].includes(id)) scopes.push("reports");
+        if (scopes.length && !(await ensureExcelData(...scopes))) return;
+        if (request !== navigationId) return;
         document
           .querySelectorAll(".tab")
           .forEach((t) => t.classList.remove("show"));
@@ -9307,6 +9360,7 @@
         }
         if (id === "compare") renderCompare();
         if (id === "monthly") renderMonthly();
+        return true;
       }
       function renderAll() {
         populateFilters();
@@ -10303,15 +10357,12 @@
             if (r && r.sheets) S.routeSheets = r.sheets;
           } catch (e) {}
         }
-        let mapFixed = false;
-        S.routeSheets.forEach((sh) => {
-          if (completeMap(sh)) mapFixed = true;
-        });
-        if (mapFixed) LS.set("tngt_routemap", S.routeMap);
         if (
           IS_ADMIN &&
           LS.get("tngt_preload_ver", "") !== PRELOAD_VER &&
-          LS.get("tngt_preload_ver", "") !== "cleared"
+          LS.get("tngt_preload_ver", "") !== "cleared" &&
+          $("preloadRoutes")?.textContent.trim() !== "[]" &&
+          await ensureExcelData("sheets")
         ) {
           S.incidents = S.incidents.filter((i) => !i.demo);
           saveInc();
@@ -10372,7 +10423,7 @@
         });
         $("impMonthly").addEventListener("change", async (e) => {
           try {
-            await withExcelImport(() => onMonthlyFile(e));
+            await withExcelImport(() => onMonthlyFile(e), false, [...e.target.files].map(f => f.name));
           } catch (err) {
             $("monthlyMsg").innerHTML =
               '<span class="text-red-700">Lỗi lưu vào database: ' +
@@ -10384,7 +10435,7 @@
         if (IS_ADMIN && LS.get("tngt_reports_ver", "") !== REPORTS_VER) {
           try {
             const el = document.getElementById("preloadReports");
-            if (el) {
+            if (el && el.textContent.trim() !== "[]" && await ensureExcelData("sheets", "reports")) {
               JSON.parse(el.textContent).forEach((p) =>
                 importMonthlySheets(p.sheets, p.file, "", true),
               );
@@ -10401,13 +10452,6 @@
         renderRoutes();
         renderReg();
         renderAll();
-        if (mapFixed && IS_ADMIN) {
-          applyRegFromExcel(true);
-          applyCompanies();
-          refreshIncidentCoords();
-          renderRoutes();
-          renderAll();
-        }
         const h = location.hash.replace("#", "");
         show(visibleTabs.some((t) => t[0] === h) ? h : "dash");
         initAccountManagement();

@@ -27,6 +27,7 @@ Set-Location backend
 Copy-Item .env.example .env
 # Cấu hình DATABASE_URL và ADMIN_EMAIL / ADMIN_PASSWORD trong .env
 npm install
+npx prisma generate
 npx prisma migrate deploy
 npm start
 ```
@@ -55,13 +56,27 @@ Mở URL Vite hiển thị trong terminal. Frontend dùng `/api` theo cấu hìn
 - `GET /api?action=users` và các action `createUser`, `updateUser`, `deleteUser` chỉ dành cho ADMIN.
 
 `replaceAll` xóa và thay thế toàn bộ danh sách nên chỉ sử dụng sau khi xác nhận dữ liệu. `bulk` bỏ qua bản ghi có ID đã tồn tại.
-`importExcel` ghi vụ TNGT và trạng thái dữ liệu Excel trong cùng transaction.
+## Dữ liệu Excel
+
+Khi nâng cấp, hãy sao lưu PostgreSQL và tạm dừng ghi trên phiên bản cũ. Chạy `npx prisma generate` và `npx prisma migrate deploy` từ thư mục backend, sau đó triển khai backend và frontend cùng phiên bản. Không dùng `db push` cho bước chuyển dữ liệu vì lệnh này bỏ qua SQL chuyển đổi.
+
+Migration `20261216160000_normalize_excel` chuyển bản ghi `ExcelImportState.primary` trong một giao dịch. Bản gốc được giữ để đối chiếu tại thời điểm nâng cấp. Các lần sửa tiếp theo chỉ cập nhật bảng mới. Nếu cần quay lại phiên bản cũ sau khi đã ghi dữ liệu mới, phải đối soát những thay đổi đó trước.
+
+- `Route` và `RouteSegment` lưu tên tuyến và các đoạn theo văn phòng, lý trình. `DeletedRoute` lưu khóa loại trừ khi nhập lại.
+- `Company` và `MonthlyReport` lưu từng doanh nghiệp và từng kỳ báo cáo. Thuộc tính bổ sung nằm trong `extra`.
+- `ExcelSheet` lưu từng sheet, bao gồm ma trận ô gốc trong `aoa`. `ExcelColumnMapping` lưu ánh xạ theo khóa sheet.
+- `GET /api?action=excelData&scope=overview` lấy danh mục, doanh nghiệp, kỳ và tên tuyến dùng cho bộ lọc. `scope=sheets` lấy các sheet, ánh xạ và khóa loại trừ. `scope=reports` lấy chi tiết báo cáo. Bỏ `scope` để đọc đủ sáu nhóm.
+- `saveExcelData` nhận `data.version` và `data.changes`. Mỗi khóa trong `changes` chứa toàn bộ nhóm đã sửa. Nhóm vắng mặt được giữ nguyên. `ExcelRevision` kiểm tra phiên bản chung và API trả HTTP 409 nếu dữ liệu đã thay đổi.
+- `importExcel` nhận `data.excelData` theo định dạng trên, `files`, các vụ thêm hoặc sửa trong `incidents` và bản trước khi sửa trong `previous`. Máy chủ ghi dữ liệu cùng lịch sử trong một giao dịch. Nhân viên nhập qua `bulk` và chỉ thêm vụ mới.
+- `GET /api?action=excelHistory` dành cho ADMIN, trả tối đa 100 lần nhập gần nhất từ bảng `ExcelImport`. Lịch sử bắt đầu từ lúc nâng cấp.
+
+Có thể đặt `TEST_DATABASE_URL` trỏ tới PostgreSQL thử nghiệm và chạy `npm test` để kiểm tra chuyển đổi, ghi đồng thời và hoàn tác trong một schema riêng.
 
 ## Cài đặt và hồ sơ xử lý dùng chung
 
 - `GET /api?action=sharedState` yêu cầu đăng nhập. Người dùng không có quyền quản trị nhận các trường cần thiết cho việc xem báo cáo, không nhận ghi chú và danh sách bước xử lý nội bộ.
 - `POST /api` với `action: "saveSharedState"` chỉ dành cho quản trị viên. Mỗi phần `settings` hoặc `handling` có `version` và `value`. Phiên bản 0 chỉ dùng khi tạo lần đầu. Nếu phiên bản đã cũ, API trả 409 và người dùng cần tải lại trang.
-- Hai bản ghi `settings` và `handling` trong bảng `ExcelImportState` độc lập với bản ghi `primary` của dữ liệu Excel. Bản cập nhật không yêu cầu thay đổi cấu trúc bảng. Việc phục hồi cả hai phần dùng chung một giao dịch.
+- Hai bản ghi `settings` và `handling` vẫn dùng bảng `ExcelImportState`. Việc phục hồi cả hai phần dùng chung một giao dịch.
 - Trình duyệt chỉ đọc các khóa cũ `tngt_settings` và `tngt_handling` để đề nghị chuyển dữ liệu khi máy chủ chưa có phần tương ứng. Không tự động gộp dữ liệu cũ từ nhiều máy.
 
 ## Cơ sở dữ liệu

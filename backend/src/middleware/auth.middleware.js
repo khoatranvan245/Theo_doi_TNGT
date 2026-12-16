@@ -45,7 +45,7 @@ export function requireApiReadAccess(request, response, next) {
   if (!request.authSession) {
     return response.status(401).json({ ok: false, error: "Vui lòng đăng nhập" });
   }
-  if (action === "users" && request.authSession.user.role !== "ADMIN") {
+  if ((action === "users" || action === "excelHistory") && request.authSession.user.role !== "ADMIN") {
     return response.status(403).json({
       ok: false,
       error: "Bạn không có quyền thực hiện thao tác này",

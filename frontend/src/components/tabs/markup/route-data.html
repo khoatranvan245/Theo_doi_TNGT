@@ -52,7 +52,10 @@
             </button>
             <div id="routeMsg" class="text-sm w-full"></div>
           </div>
+          <details id="excelHistory" class="mt-3" ontoggle="showExcelHistory()">
+            <summary class="cursor-pointer font-semibold">Lịch sử nhập Excel (100 lần gần nhất)</summary>
+            <div id="excelHistoryRows" class="scroll mt-2" aria-live="polite"></div>
+          </details>
           <div id="routeNameList" class="mt-3"></div>
           <div id="routeSheets" class="mt-3"></div>
         </div>
-      

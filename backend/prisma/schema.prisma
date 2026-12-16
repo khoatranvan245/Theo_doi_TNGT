@@ -81,3 +81,91 @@ model AuthSession {
   @@index([userId])
   @@index([expiresAt])
 }
+
+// Versions serialize workbook edits independently of settings and handling.
+model ExcelRevision {
+  id      Int @id
+  version Int @default(0)
+}
+
+model Route {
+  name     String         @id
+  segments RouteSegment[]
+}
+
+model RouteSegment {
+  position Int     @id
+  route    String
+  parent   Route   @relation(fields: [route], references: [name])
+  road     String?
+  office   String?
+  kmFrom   Float?
+  kmTo     Float?
+  len      Float?
+  mgmt     String?
+  project  String?
+  extra    Json
+
+  @@index([route, office, kmFrom])
+}
+
+model DeletedRoute {
+  position Int    @id
+  key      String
+}
+
+model Company {
+  position Int     @id
+  office   String?
+  short    String?
+  name     String?
+  extra    Json
+
+  @@index([office, short])
+}
+
+model MonthlyReport {
+  position Int     @id
+  key      String?
+  office   String?
+  start    String?
+  end      String?
+  label    String?
+  file     String?
+  sheet    String?
+  deaths   Int?
+  injured  Int?
+  extra    Json
+
+  @@index([office, start])
+}
+
+model ExcelSheet {
+  position  Int     @id
+  key       String?
+  name      String?
+  file      String?
+  office    String?
+  headerRow Int?
+  aoa       Json
+  extra     Json
+
+  @@index([office, file])
+}
+
+model ExcelColumnMapping {
+  key     String @id
+  columns Json
+}
+
+model ExcelImport {
+  id            Int      @id @default(autoincrement())
+  importedAt    DateTime @default(now())
+  files         String[]
+  userId        String?
+  revision      Int
+  incidentCount Int
+  collections   String[]
+
+  @@index([importedAt])
+}

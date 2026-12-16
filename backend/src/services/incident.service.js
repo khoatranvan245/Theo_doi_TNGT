@@ -79,8 +79,11 @@ export async function addIncident(prisma, input) {
   await prisma.incident.create({ data: incident });
 }
 
-export async function saveIncidentList(prisma, action, input) {
+export async function saveIncidentList(prisma, action, input, source) {
   const incidents = incidentList(input);
+  if (source && (!Array.isArray(source.files) || source.files.some(file => typeof file !== "string"))) {
+    throw new InputError("Tên file nhập không hợp lệ");
+  }
   await prisma.$transaction(async (transaction) => {
     if (action === "replaceAll") await transaction.incident.deleteMany();
     let toCreate = incidents;
@@ -94,6 +97,12 @@ export async function saveIncidentList(prisma, action, input) {
     }
     if (toCreate.length) {
       await transaction.incident.createMany({ data: toCreate });
+    }
+    if (source) {
+      const { version } = await transaction.excelRevision.findUniqueOrThrow({ where: { id: 1 } });
+      await transaction.excelImport.create({ data: {
+        ...source, revision: version, incidentCount: toCreate.length, collections: [],
+      } });
     }
   });
 }
