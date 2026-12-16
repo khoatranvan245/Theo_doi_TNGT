@@ -1227,18 +1227,17 @@
         }
       }
       function resetFilters() {
-        Object.assign(F, {
-          route: "",
-          office: "",
-          from: "",
-          to: "",
-          period: "",
-          group: "",
-          project: "",
-          year: String(new Date().getFullYear()),
-        });
-        $("fFrom").value = "";
-        $("fTo").value = "";
+        Object.assign(F, { route: "", office: "", group: "", project: "" });
+        if (!$("globalFilters").classList.contains("compact")) {
+          Object.assign(F, {
+            from: "",
+            to: "",
+            period: "",
+            year: String(new Date().getFullYear()),
+          });
+          $("fFrom").value = "";
+          $("fTo").value = "";
+        }
         renderAll();
       }
 
@@ -9297,6 +9296,9 @@
           .querySelectorAll(".tab")
           .forEach((t) => t.classList.remove("show"));
         $("tab-" + id).classList.add("show");
+        const filters = $("globalFilters");
+        filters.hidden = ["entry", "routes", "monthly", "settings"].includes(id);
+        filters.classList.toggle("compact", ["black", "compare", "alert"].includes(id));
         document
           .querySelectorAll(".tab-btn")
           .forEach((b) => b.classList.toggle("active", b.dataset.id === id));

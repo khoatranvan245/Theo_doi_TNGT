@@ -21,6 +21,17 @@
         color: #1e3a8a;
       }
 
+      #globalFilters.compact .date-filter,
+      #globalFilters.compact #fCount {
+        display: none;
+      }
+
+      @media (min-width: 768px) {
+        #globalFilters.compact > .grid {
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+        }
+      }
+
       .card {
         background: #fff;
         border-radius: 0.75rem;
@@ -213,4 +224,3 @@
         font-size: 0.8rem;
         line-height: 1.35;
       }
-    
