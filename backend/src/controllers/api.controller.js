@@ -1,3 +1,5 @@
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 import prisma from "../config/prisma.js";
 import {
   createUser,
@@ -29,6 +31,8 @@ import {
 import { publicUser } from "../utils/auth.js";
 import { getSharedState, saveSharedState } from "../services/shared-state.service.js";
 
+const compress = promisify(gzip);
+
 export async function getAction(request, response) {
   const action = request.query.action ?? "incidents";
   if (action === "session") {
@@ -58,7 +62,17 @@ export async function getAction(request, response) {
     return response.json({ ok: true, data });
   }
   if (action === "excelData") {
-    return response.json({ ok: true, data: await getExcelData(prisma, request.query.scope) });
+    const { scope } = request.query;
+    const payload = { ok: true, data: await getExcelData(prisma, scope) };
+    if (scope !== "sheets") return response.json(payload);
+    response.vary("Accept-Encoding");
+    const json = JSON.stringify(payload);
+    response.type("json");
+    if (json.length >= 1024 && request.acceptsEncodings("gzip", "identity") === "gzip") {
+      const body = await compress(json, { level: 4 });
+      return response.set("Content-Encoding", "gzip").send(body);
+    }
+    return response.send(json);
   }
   return response.status(400).json({ ok: false, error: "Action không hợp lệ" });
 }

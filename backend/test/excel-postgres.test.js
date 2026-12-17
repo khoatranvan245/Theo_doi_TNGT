@@ -64,6 +64,21 @@ test("PostgreSQL migrates primary, preserves other keys and rolls back conflicti
     assert.equal(await db.excelImport.count(), 2);
     assert.equal(await db.excelImportState.count(), 3);
     assert.deepEqual((await db.excelImportState.findUnique({ where: { id: "primary" } })).data, legacy);
+
+    const rows = [["Tên"], ["QL.1"], [""], [0, false]];
+    const padded = [...rows, ...Array.from({ length: 6236 }, () => ["", null])];
+    await db.excelSheet.update({ where: { position: 0 }, data: { aoa: padded } });
+    await migrate("20261216170000_compact_route_sheets");
+    const compact = await getExcelData(db, "sheets");
+    assert.deepEqual(compact, {
+      version: 3, routeMap: legacy.routeMap, regDel: legacy.regDel,
+      routeSheets: [{ ...legacy.routeSheets[0], aoa: rows }],
+    });
+    await saveExcelData(db, { version: 3, changes: {
+      routeSheets: [{ aoa: padded }, { aoa: [[], [""]] }, { aoa: [[false], [""]] }],
+    } });
+    assert.deepEqual((await getExcelData(db, "sheets")).routeSheets,
+      [{ aoa: rows }, { aoa: [] }, { aoa: [[false]] }]);
   } finally {
     await db.$executeRawUnsafe('DROP SCHEMA IF EXISTS "' + schema + '" CASCADE');
     await db.$disconnect();

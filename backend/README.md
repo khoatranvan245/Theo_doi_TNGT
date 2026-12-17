@@ -70,7 +70,8 @@ Migration `20261216160000_normalize_excel` chuyển bản ghi `ExcelImportState.
 
 - `Route` và `RouteSegment` lưu tên tuyến và các đoạn theo văn phòng, lý trình. `DeletedRoute` lưu khóa loại trừ khi nhập lại.
 - `Company` và `MonthlyReport` lưu từng doanh nghiệp và từng kỳ báo cáo. Thuộc tính bổ sung nằm trong `extra`.
-- `ExcelSheet` lưu từng sheet, bao gồm ma trận ô gốc trong `aoa`. `ExcelColumnMapping` lưu ánh xạ theo khóa sheet.
+- `ExcelSheet` lưu ma trận ô trong `aoa`. Migration `20261216170000_compact_route_sheets` loại bỏ các dòng cuối chỉ chứa chuỗi rỗng hoặc null và tăng phiên bản nếu có thay đổi. Các dòng trống bên trong, số 0 và vị trí cột được giữ nguyên. Ràng buộc `ExcelSheet_compact_rows` ngăn lưu lại phần đuôi trống. Khi nhập file tuyến mới, ứng dụng bỏ qua sheet ẩn. Migration giữ tất cả sheet đã nhập trước đó.
+- `ExcelColumnMapping` lưu ánh xạ theo khóa sheet. API `scope=sheets` đọc dữ liệu cùng phiên bản trong một truy vấn và hỗ trợ gzip qua `Accept-Encoding`. Cấu trúc JSON giữ nguyên.
 - `GET /api?action=excelData&scope=overview` lấy danh mục, doanh nghiệp, kỳ và tên tuyến dùng cho bộ lọc. `scope=sheets` lấy các sheet, ánh xạ và khóa loại trừ. `scope=reports` lấy chi tiết báo cáo. Bỏ `scope` để đọc đủ sáu nhóm.
 - `saveExcelData` nhận `data.version` và `data.changes`. Mỗi khóa trong `changes` chứa toàn bộ nhóm đã sửa. Nhóm vắng mặt được giữ nguyên. `ExcelRevision` kiểm tra phiên bản chung và API trả HTTP 409 nếu dữ liệu đã thay đổi.
 - `importExcel` nhận `data.excelData` theo định dạng trên, `files`, các vụ thêm hoặc sửa trong `incidents` và bản trước khi sửa trong `previous`. Máy chủ ghi dữ liệu cùng lịch sử trong một giao dịch. Nhân viên nhập qua `bulk` và chỉ thêm vụ mới.

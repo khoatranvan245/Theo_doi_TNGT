@@ -147,7 +147,8 @@ model ExcelSheet {
   file      String?
   office    String?
   headerRow Int?
-  aoa       Json
+  /// ExcelSheet_compact_rows preserves internal gaps and excludes trailing blank rows.
+  aoa       Json    @db.JsonB
   extra     Json
 
   @@index([office, file])

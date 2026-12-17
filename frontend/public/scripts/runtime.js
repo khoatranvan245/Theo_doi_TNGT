@@ -4322,8 +4322,18 @@
         });
         return best;
       }
+      function cleanRouteRows(sheet) {
+        // Mẫu VP1 có dòng đánh số cột (1), (2), ... với (5) ở cột tên tuyến.
+        sheet.aoa = sheet.aoa.filter((row, i) =>
+          i <= sheet.headerRow || row.some(cell => {
+            const value = String(cell ?? "").trim();
+            return value !== "" && !/^\(\s*\d+\s*\)$/.test(value);
+          }),
+        );
+      }
       /** Nạp một sheet số liệu tuyến: nếu đã có sheet cùng cấu trúc thì gộp (thêm dòng mới, giữ dòng cũ, bổ sung ô trống, thêm cột mới), nếu chưa có thì thêm sheet mới */
       function mergeRouteSheet(sh) {
+        cleanRouteRows(sh);
         const t = findMergeTarget(sh),
           rep = {
             sheet: sh.name,
@@ -4345,6 +4355,7 @@
           rep.added = rep.rows;
           return rep;
         }
+        cleanRouteRows(t);
         const ohRaw = t.aoa[t.headerRow] || (t.aoa[t.headerRow] = []),
           nhRaw = sh.aoa[sh.headerRow] || [],
           oh = hdrOf(t),
@@ -4481,7 +4492,21 @@
           const t = new TextDecoder("utf-8").decode(buf).replace(/^\uFEFF/, "");
           return XLSX.read(t, { type: "string", raw: true });
         }
-        return XLSX.read(buf, { type: "array", cellDates: false });
+        // SheetJS only exposes column visibility in !cols with cellStyles enabled.
+        return XLSX.read(buf, { type: "array", cellDates: false, cellStyles: true });
+      }
+      function visibleSheetRows(ws) {
+        const rows = XLSX.utils.sheet_to_json(ws, {
+          header: 1,
+          defval: "",
+          raw: true,
+          blankrows: true,
+        });
+        // !cols uses absolute Excel indices. Keep original row numbers for import errors.
+        const columns = ws["!cols"];
+        if (!columns?.some(column => column?.hidden)) return rows;
+        const start = ws["!ref"] ? XLSX.utils.decode_range(ws["!ref"]).s.c : 0;
+        return rows.map(row => row.filter((_, i) => !columns[start + i]?.hidden));
       }
       const rk = (s) =>
         norm(String(s ?? ""))
@@ -5446,12 +5471,7 @@
             return;
           }
           const ws = wb.Sheets[nm],
-            aoa = XLSX.utils.sheet_to_json(ws, {
-              header: 1,
-              defval: "",
-              raw: true,
-              blankrows: true,
-            });
+            aoa = visibleSheetRows(ws);
           const r0 =
             ws["!ref"] && XLSX.utils.decode_range
               ? XLSX.utils.decode_range(ws["!ref"]).s.r
@@ -6180,17 +6200,14 @@
         try {
           await withExcelImport(async () => {
             const wb = await readWorkbookFile(f);
-            const sheets = wb.SheetNames.map((nm) => ({
-              name: nm,
-              aoa: XLSX.utils.sheet_to_json(wb.Sheets[nm], {
-                header: 1,
-                defval: "",
-                raw: true,
-                blankrows: true,
-              }),
-            })).filter((s) =>
-              s.aoa.some((r) => r.some((c) => String(c ?? "").trim() !== "")),
-            );
+            const sheets = wb.SheetNames
+              .filter((_, index) => !wb.Workbook?.Sheets?.[index]?.Hidden)
+              .map((nm) => ({
+                name: nm,
+                aoa: visibleSheetRows(wb.Sheets[nm]),
+              })).filter((s) =>
+                s.aoa.some((r) => r.some((c) => String(c ?? "").trim() !== "")),
+              );
             if (!sheets.length) throw new Error("File không có dữ liệu");
             const routeLike = (a) => {
               const m = autoMap((a[autoHeaderRow(a)] || []).map(String));
@@ -7642,6 +7659,11 @@
         if (e) routeRowRemoveReg(sh, e.gk);
         routeChanged(`Đã xóa dòng ${lbl}`);
       }
+      // Keep the original column indices for mappings and round-trip edits.
+      function visibleRouteColumns(headers) {
+        return headers.map((_, i) => i)
+          .filter(i => !/^(parentid|vidagis_id)$/i.test(headers[i].trim()));
+      }
       function editRouteRow(si, ri) {
         const sh = S.routeSheets[si];
         if (!sh) return;
@@ -7661,11 +7683,9 @@
         });
         const inp = (c) =>
           `<div><span class="lbl">${lab[c] ? `<b>${esc(lab[c])}</b> ` : ""}<span class="text-slate-400">${esc(hdr[c] || "Cột " + (c + 1))}</span></span><input class="inp" id="rr_${c}" value="${esc(row[c] ?? "")}"></div>`;
-        const mapped = Object.keys(lab)
-            .map(Number)
-            .filter((c) => c < hdr.length)
-            .sort((a, b) => a - b),
-          others = hdr.map((_, c) => c).filter((c) => !(c in lab));
+        const columns = visibleRouteColumns(hdr),
+          mapped = columns.filter(c => c in lab),
+          others = columns.filter(c => !(c in lab));
         const e0 = isNew ? null : regEntryFromRow(sh, m, row),
           nInc = e0
             ? S.incidents.filter(
@@ -7915,6 +7935,7 @@
         box.innerHTML = S.routeSheets
           .map((sh, si) => {
             const hdr = (sh.aoa[sh.headerRow] || []).map(String),
+              columns = visibleRouteColumns(hdr),
               m = S.routeMap[mk(sh)] || {},
               q = norm(sh.q || ""),
               pg = routePage[si] || 0,
@@ -7922,13 +7943,13 @@
             const body = sh.aoa
               .slice(sh.headerRow + 1)
               .map((r, i) => [i, r])
-              .filter(([i, r]) => !q || norm(r.join(" ")).includes(q));
+              .filter(([i, r]) => !q || norm(columns.map(c => r[c]).join(" ")).includes(q));
             const pages = Math.max(1, Math.ceil(body.length / PS)),
               cur = Math.min(pg, pages - 1),
               slice = body.slice(cur * PS, cur * PS + PS);
             const sel = (key, label) =>
-              `<div><span class="lbl">${label}</span><select class="inp" onchange="setMap(${si},'${key}',this.value)"><option value="">– không dùng –</option>${hdr.map((h, i) => `<option value="${i}" ${String(m[key]) === String(i) ? "selected" : ""}>${esc(h || "Cột " + (i + 1))}</option>`).join("")}</select></div>`;
-            return `<details class="border rounded-lg mb-3" ${si < 2 ? "open" : ""}><summary class="cursor-pointer font-semibold p-2 bg-slate-100 rounded-lg">${sh.office ? `<span class="badge" style="background:#1e3a8a">VP ${esc(sh.office)}</span> ` : ""}${esc(sh.file || "")} › Sheet “${esc(sh.name)}” – ${sh.aoa.length - sh.headerRow - 1} dòng dữ liệu × ${hdr.length} cột</summary><div class="p-2">
+              `<div><span class="lbl">${label}</span><select class="inp" onchange="setMap(${si},'${key}',this.value)"><option value="">– không dùng –</option>${columns.map(i => `<option value="${i}" ${String(m[key]) === String(i) ? "selected" : ""}>${esc(hdr[i] || "Cột " + (i + 1))}</option>`).join("")}</select></div>`;
+            return `<details class="border rounded-lg mb-3" ${si < 2 ? "open" : ""}><summary class="cursor-pointer font-semibold p-2 bg-slate-100 rounded-lg">${sh.office ? `<span class="badge" style="background:#1e3a8a">VP ${esc(sh.office)}</span> ` : ""}${esc(sh.file || "")} › Sheet “${esc(sh.name)}” – ${sh.aoa.length - sh.headerRow - 1} dòng dữ liệu × ${columns.length} cột</summary><div class="p-2">
       <div class="mb-2"><button class="btn orange" onclick="autoRemap(${si})">Tự nhận diện lại cột và cập nhật danh mục tuyến</button> <span class="text-xs text-slate-500">Dùng khi các trường chưa tự cập nhật; có thể chọn cột thủ công ở các ô bên dưới.</span>
         <div class="mt-2 flex flex-wrap gap-2"><button class="btn" onclick="editRouteRow(${si},-1)">+ Thêm dòng</button><button class="btn red" onclick="delRouteSheet(${si})">Xóa sheet này</button>${sh.deleted && sh.deleted.length ? `<button class="btn gray" onclick="restoreDeletedRows(${si})">Khôi phục ${sh.deleted.length} dòng đã xóa</button>` : ""}<span class="text-xs text-slate-500 self-center">Mỗi dòng trong bảng có nút Sửa / Xóa; sau khi sửa hoặc xóa, các mục khác trong phần mềm tự cập nhật.</span></div></div>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-2"><div><span class="lbl">Dòng tiêu đề (số thứ tự dòng)</span><input type="number" class="inp" min="1" value="${sh.headerRow + 1}" onchange="setHeader(${si},this.value)"></div>
@@ -7939,12 +7960,12 @@
         sh.headerRow > 0
           ? `<div class="text-xs bg-amber-50 border border-amber-200 rounded p-2 mb-2"><b>Các dòng phía trên tiêu đề:</b><br>${sh.aoa
               .slice(0, sh.headerRow)
-              .map((r) => esc(r.filter((c) => c !== "").join(" | ")))
+              .map((r) => esc(columns.map(c => r[c]).filter(v => v != null && v !== "").join(" | ")))
               .filter(Boolean)
               .join("<br>")}</div>`
           : ""
       }
-      <div class="scroll"><table class="t"><tr><th>#</th><th style="position:sticky;left:0;z-index:2;background:#e2e8f0">Thao tác</th>${hdr.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>${slice.map(([i, r]) => `<tr><td>${i + 1}</td><td class="whitespace-nowrap" style="position:sticky;left:0;background:#fff;z-index:1"><button class="text-blue-700 underline font-semibold" onclick="editRouteRow(${si},${sh.headerRow + 1 + i})">Sửa</button> <button class="text-red-700 underline font-semibold" onclick="delRouteRow(${si},${sh.headerRow + 1 + i})">Xóa</button></td>${hdr.map((_, c) => `<td>${esc(r[c])}</td>`).join("")}</tr>`).join("")}</table></div></div></details>`;
+      <div class="scroll"><table class="t"><tr><th>#</th><th style="left:0;z-index:2;white-space:nowrap">Thao tác</th>${columns.map(c => `<th>${esc(hdr[c])}</th>`).join("")}</tr>${slice.map(([i, r]) => `<tr><td>${i + 1}</td><td class="whitespace-nowrap" style="position:sticky;left:0;background:#eff6ff;z-index:1"><button class="text-blue-700 underline font-semibold" onclick="editRouteRow(${si},${sh.headerRow + 1 + i})">Sửa</button> <button class="text-red-700 underline font-semibold" onclick="delRouteRow(${si},${sh.headerRow + 1 + i})">Xóa</button></td>${columns.map(c => `<td>${esc(r[c])}</td>`).join("")}</tr>`).join("")}</table></div></div></details>`;
           })
           .join("");
       }
@@ -10050,18 +10071,10 @@
         const all = [];
         try {
           for (const f of files) {
-            const wb = XLSX.read(await f.arrayBuffer(), {
-              type: "array",
-              cellDates: false,
-            });
+            const wb = await readWorkbookFile(f);
             const sheets = wb.SheetNames.map((nm) => ({
               name: nm,
-              aoa: XLSX.utils.sheet_to_json(wb.Sheets[nm], {
-                header: 1,
-                defval: "",
-                raw: true,
-                blankrows: true,
-              }),
+              aoa: visibleSheetRows(wb.Sheets[nm]),
             }));
             const dof = $("mOffice").value || "",
               kinds = sheets

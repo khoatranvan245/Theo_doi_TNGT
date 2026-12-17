@@ -15,6 +15,14 @@ const tables = {
 const keys = Object.keys(tables);
 const object = v => v !== null && typeof v === "object" && !Array.isArray(v);
 
+// Formatted Excel templates can extend thousands of rows beyond the data.
+// Keep internal gaps so headerRow and references to individual rows stay valid.
+function compactRows(rows) {
+  if (!Array.isArray(rows) || !rows.every(Array.isArray)) throw new InputError("Dữ liệu dòng sheet không hợp lệ");
+  const last = rows.findLastIndex(row => row.some(cell => cell != null && cell !== ""));
+  return rows.slice(0, last + 1);
+}
+
 function encode(key, item, position) {
   if (key === "regDel") {
     if (typeof item !== "string") throw new InputError("Khóa tuyến đã xóa không hợp lệ");
@@ -22,7 +30,6 @@ function encode(key, item, position) {
   }
   if (!object(item)) throw new InputError("Dòng Excel không hợp lệ: " + key);
   if (key === "routeReg" && typeof item.route !== "string") throw new InputError("Thiếu tên tuyến");
-  if (key === "routeSheets" && !Array.isArray(item.aoa)) throw new InputError("Thiếu dữ liệu sheet");
   const extra = { ...item };
   const row = { position, extra };
   for (const name of tables[key][1].split(" ")) {
@@ -33,7 +40,7 @@ function encode(key, item, position) {
         : typeof value === "string";
       if (!valid) throw new InputError("Giá trị Excel không hợp lệ: " + key + "." + name);
     }
-    row[name] = value ?? null;
+    row[name] = name === "aoa" ? compactRows(value) : value ?? null;
     if (value != null) delete extra[name];
   }
   return row;
@@ -77,11 +84,25 @@ async function sheetNames(tx) {
   return rows.map(r => r.name).filter(Boolean);
 }
 
+// One statement gives all three collections the same snapshot as the revision.
+async function readSheets(prisma) {
+  const [result] = await prisma.$queryRaw`
+    SELECT version,
+      COALESCE((SELECT jsonb_agg(to_jsonb(s) ORDER BY position) FROM "ExcelSheet" s), '[]') AS sheets,
+      COALESCE((SELECT jsonb_object_agg(key, columns) FROM "ExcelColumnMapping"), '{}') AS "routeMap",
+      COALESCE((SELECT jsonb_agg(key ORDER BY position) FROM "DeletedRoute"), '[]') AS "regDel"
+    FROM "ExcelRevision" WHERE id = 1
+  `;
+  if (!result) throw new InputError("Cần chạy migration dữ liệu Excel trên máy chủ");
+  const { sheets, ...data } = result;
+  return { ...data, routeSheets: sheets.map(decode) };
+}
+
 export async function getExcelData(prisma, scope = "all") {
+  if (scope === "sheets") return readSheets(prisma);
   const scopes = {
     all: keys,
     overview: ["routeReg", "companies"],
-    sheets: ["routeSheets", "routeMap", "regDel"],
     reports: ["reports"],
   };
   if (typeof scope !== "string" || !Object.hasOwn(scopes, scope)) throw new InputError("Nhóm Excel không hợp lệ");

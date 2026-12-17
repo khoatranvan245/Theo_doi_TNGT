@@ -10,6 +10,7 @@ function section(start, end) {
   return source.slice(a, b);
 }
 const runtime = [
+  section("function visibleSheetRows(", "const rk = (s)"),
   section("const $ = (id)", "function toast("),
   section("const renameRoute =", "const routeOf ="),
   section("const rk = (s)", "function editImportError("),
@@ -63,7 +64,76 @@ function setup(values, action = "apply") {
 }
 
 const header = ["Ngày giờ", "Tuyến đường", "Km"];
+
+test("Excel import respects hidden columns relative to the worksheet range", async () => {
+  const context = vm.createContext({
+    XLSX: {
+      read: (_, options) => {
+        assert.equal(options.cellStyles, true);
+        return {
+          "!ref": "C2:G4",
+          "!cols": [,, { hidden: true }, {}, { hidden: true }, {}, { hidden: true }],
+          rows: [["ID", "Tên", "Ghi chú", "Km", "Mã"], ["", "", "", "", ""], [1, "QL.1", "x", 0, 2]],
+        };
+      },
+      utils: { sheet_to_json: ws => ws.rows, decode_range: () => ({ s: { c: 2 } }) },
+    },
+  });
+  vm.runInContext(section("async function readWorkbookFile(", "const rk = (s)"), context);
+  const ws = await context.readWorkbookFile({ name: "test.xlsx", arrayBuffer: async () => [] });
+  assert.deepEqual(context.visibleSheetRows(ws), [["Tên", "Km"], ["", ""], ["QL.1", 0]]);
+  ws["!cols"].forEach(c => { c.hidden = false; });
+  assert.deepEqual(context.visibleSheetRows(ws), ws.rows);
+});
+
+test("route import skips hidden sheets, blank rows and VP1 column numbers after the header", () => {
+  const prefix = [["parentid"], [], [], ["ID", "", "", "Tên tuyến", "Km"]];
+  const data = [["", "", "", "QL.1 (5)", 0], [0], [false], ["(5)", "Đoạn A"]];
+  const rows = [...prefix, [""], ["(1)", "(2)", "(3)", "(5)", "(7)"], data[0],
+    ["  ", null], [], [" (5) "], ...data.slice(1)];
+  const context = vm.createContext({
+    wb: { SheetNames: ["lookup", "routes"], Workbook: { Sheets: [{ Hidden: 2 }, {}] },
+      Sheets: { routes: [...rows, ...Array.from({ length: 6236 }, () => [""])] } },
+    XLSX: { utils: { sheet_to_json: sheet => sheet } },
+    S: { routeSheets: [], routeMap: {} }, findMergeTarget: () => null,
+    mk: s => s.name, completeMap() {},
+  });
+  vm.runInContext(section("function visibleSheetRows(", "const rk = (s)") +
+    section("const sheets = wb.SheetNames", "if (!sheets.length)") +
+    section("function cleanRouteRows(sheet)", "function downloadTemplate()") +
+    "for (const sheet of sheets) mergeRouteSheet({ ...sheet, headerRow: 3 });", context);
+  assert.equal(context.S.routeSheets.length, 1);
+  assert.deepEqual(context.S.routeSheets[0].aoa, [...prefix, ...data]);
+});
 const row = name => ["2026-11-07 14:30", name, 10];
+
+test("route table and editor hide VP1 IDs and keep original mapping indices", () => {
+  const sheet = { headerRow: 1, aoa: [
+    ["parentid", "vidagis_id", "long_route_name"],
+    ["parentid", " VIDAGIS_ID ", "Tên tuyến"],
+    ["internal-a", "internal-b", "QL.1"],
+  ] };
+  const elements = { routeSheets: {}, routeRowBody: {}, routeRowModal: { classList: { add() {} } } };
+  const context = vm.createContext({
+    S: { routeSheets: [sheet], routeMap: { vp1: { name: "2" } } },
+    $: id => elements[id], renderRouteNames() {}, mk: () => "vp1", routePage: {},
+    RR_LABEL: { name: "Tuyến" }, regEntryFromRow: () => null, norm: String, esc: String,
+  });
+  vm.runInContext(section("function visibleRouteColumns(", "function closeRouteRow()") +
+    section("function renderRoutes()", "function mgFromDesc("), context);
+  context.renderRoutes();
+  const html = elements.routeSheets.innerHTML;
+  assert.doesNotMatch(html, /parentid|vidagis_id|internal-/i);
+  assert.match(html, /× 1 cột/);
+  assert.match(html, /value="2" selected>Tên tuyến/);
+  assert.match(html, /<td>QL\.1<\/td>/);
+  for (const index of [2, -1]) {
+    context.editRouteRow(0, index);
+    assert.doesNotMatch(elements.routeRowBody.innerHTML, /parentid|vidagis_id|internal-|rr_[01]/i);
+    assert.match(elements.routeRowBody.innerHTML, /id="rr_2"/);
+  }
+  assert.deepEqual(sheet.aoa[2], ["internal-a", "internal-b", "QL.1"]);
+});
 
 test("route fix shows full segment names in suggestions and remaining options", () => {
   const { context, elements, S } = setup([]);
