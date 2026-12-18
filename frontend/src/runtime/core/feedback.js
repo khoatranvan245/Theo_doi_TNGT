@@ -1,5 +1,6 @@
 import { createView } from "./view.js";
 export const feedback = {
+  editMsg: createView(),
   entryMsg: createView(),
   routeMsg: createView(),
   monthlyMsg: createView(),

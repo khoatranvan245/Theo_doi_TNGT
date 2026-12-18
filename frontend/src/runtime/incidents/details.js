@@ -3,6 +3,7 @@ import { S } from "../core/state.js";
 import { incKind } from "./kind.js";
 
 export const incidentDetailsView = createView();
+export const incidentEditView = createView();
 
 /* ---- chi tiết một vụ ---- */
 function showInc(id) {

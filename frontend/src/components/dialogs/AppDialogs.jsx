@@ -1,20 +1,28 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useLayoutEffect } from "react";
 import { DetailDialog } from "./DetailDialog.jsx";
-import { incidentDetailsView, closeInc } from "../../runtime/incidents/details.js";
+import { incidentDetailsView, incidentEditView, closeInc } from "../../runtime/incidents/details.js";
 import { importErrorView, routeFixFormView } from "../../runtime/core/feedback.js";
 import { closeImportError, closeRouteFix } from "../../runtime/handlers.js";
 import { ImportErrorForm } from "../excel/ImportErrorForm.jsx";
 import { IncidentDetails } from "./IncidentDetails.jsx";
 import ExcelDialogs from "./ExcelDialogs.jsx";
 import HandlingDialog from "./HandlingDialog.jsx";
+const IncidentEditDialog = lazy(() => import("./IncidentEditDialog.jsx"));
 
 const RouteFixForm = lazy(() =>
   import("../routes/RouteFixForm.jsx").then((m) => ({ default: m.RouteFixForm })),
 );
 export default function AppDialogs({ role }) {
+  const incident = incidentEditView.useValue();
+  useLayoutEffect(() => () => incidentEditView.publish(null), []);
   return (
     <>
       <ExcelDialogs />
+      {role === "ADMIN" && incident && (
+        <Suspense fallback={null}>
+          <IncidentEditDialog key={incident.id} incident={incident} />
+        </Suspense>
+      )}
       {role === "ADMIN" && <HandlingDialog />}
       <DetailDialog
         view={incidentDetailsView}
