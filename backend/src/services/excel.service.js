@@ -32,6 +32,13 @@ function encode(key, item, position) {
   if (key === "routeReg" && typeof item.route !== "string") throw new InputError("Thiếu tên tuyến");
   const extra = { ...item };
   const row = { position, extra };
+  if (key === "routeReg" && item.segmentId !== undefined) {
+    if (typeof item.segmentId !== "string" ||
+        !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(item.segmentId))
+      throw new InputError("ID đoạn tuyến không hợp lệ");
+    row.segmentId = item.segmentId;
+    delete extra.segmentId;
+  }
   for (const name of tables[key][1].split(" ")) {
     const value = item[name];
     if (value != null && name !== "aoa") {
@@ -165,7 +172,69 @@ async function syncCollection(tx, { key, rows }) {
   if (key === "routeReg") await tx.route.deleteMany({ where: { segments: { none: {} } } });
 }
 
-async function commit(prisma, input, imported) {
+// Sheet positions and row indices belong to one locked Excel revision.
+// Only editable metadata and the changed rows cross the wire.
+function routeDelta(input) {
+  const { segments = [], sheets = [], changes } = input;
+  if (!Array.isArray(segments) || !Array.isArray(sheets) || !object(changes) ||
+      (segments.length && changes.routeReg) || (sheets.length && changes.routeSheets))
+    throw new InputError("Thay đổi tuyến không hợp lệ");
+  const ids = new Set();
+  const updates = segments.map(item => {
+    const { segmentId, position, ...data } = encode("routeReg", item, 0);
+    if (!segmentId || ids.has(segmentId)) throw new InputError("ID đoạn tuyến thiếu hoặc trùng");
+    ids.add(segmentId);
+    return { segmentId, data };
+  });
+  const positions = new Set();
+  for (const sheet of sheets) {
+    if (!object(sheet) || !Number.isSafeInteger(sheet.position) || sheet.position < 0 ||
+        positions.has(sheet.position) || !object(sheet.rows) || !object(sheet.extra))
+      throw new InputError("Sheet tuyến không hợp lệ");
+    positions.add(sheet.position);
+    for (const [index, cells] of Object.entries(sheet.rows)) {
+      if (!/^(0|[1-9][0-9]{0,8})$/.test(index) || !Array.isArray(cells))
+        throw new InputError("Dòng tuyến không hợp lệ");
+    }
+    if (Object.keys(sheet.extra).some(key => !["merged", "superseded", "deleted"].includes(key)) ||
+        ("merged" in sheet.extra && typeof sheet.extra.merged !== "boolean") ||
+        ["superseded", "deleted"].some(k => k in sheet.extra &&
+          (!Array.isArray(sheet.extra[k]) || sheet.extra[k].some(x => typeof x !== "string"))))
+      throw new InputError("Thông tin sheet không hợp lệ");
+  }
+  return { updates, sheets };
+}
+
+async function writeRouteDelta(tx, { updates, sheets }) {
+  if (updates.length) {
+    const names = new Set(updates.map(u => u.data.route));
+    await tx.route.createMany({ data: [...names].map(name => ({ name })), skipDuplicates: true });
+    for (const { segmentId, data } of updates) {
+      const result = await tx.routeSegment.updateMany({ where: { segmentId }, data });
+      if (!result.count) throw new StateConflict();
+    }
+    await tx.route.deleteMany({ where: { segments: { none: {} } } });
+  }
+  for (const { position, rows, extra } of sheets) {
+    const indexes = Object.keys(rows).map(Number);
+    const first = indexes.length ? Math.min(...indexes) : null;
+    const last = indexes.length ? Math.max(...indexes) : null;
+    const count = await tx.$executeRaw`
+      UPDATE "ExcelSheet" AS s SET
+        extra = s.extra || ${JSON.stringify(extra)}::jsonb,
+        aoa = CASE WHEN ${first}::int IS NULL THEN s.aoa
+          WHEN ${first}::int = ${last}::int THEN
+            jsonb_set(s.aoa, ARRAY[${first}::text], ${JSON.stringify(rows[first] ?? null)}::jsonb, false)
+          ELSE (SELECT jsonb_agg(COALESCE(${JSON.stringify(rows)}::jsonb -> ((n-1)::text), cell) ORDER BY n)
+                FROM jsonb_array_elements(s.aoa) WITH ORDINALITY AS cells(cell,n)) END
+      WHERE s.position = ${position}::int AND
+        (${first}::int IS NULL OR (${first}::int > COALESCE(s."headerRow", 0)
+          AND ${last}::int < jsonb_array_length(s.aoa)))`;
+    if (!count) throw new StateConflict();
+  }
+}
+
+async function commit(prisma, input, imported, batches = [], delta) {
   const writes = prepare(input);
   return prisma.$transaction(async tx => {
     const lock = await tx.excelRevision.updateMany({
@@ -174,6 +243,11 @@ async function commit(prisma, input, imported) {
     if (!lock.count) throw new StateConflict();
     const version = input.version + 1;
     for (const write of writes) await syncCollection(tx, write);
+    if (delta) await writeRouteDelta(tx, delta);
+    for (const { ids, changes, previous } of batches) {
+      const result = await tx.incident.updateMany({ where: { id: { in: ids }, ...previous }, data: changes });
+      if (result.count !== ids.length) throw new StateConflict();
+    }
     if (imported) {
       const { incidents, previous, files, userId } = imported;
       const additions = [];
@@ -208,4 +282,36 @@ export async function importExcel(prisma, input, userId) {
     throw new InputError("Tên file nhập không hợp lệ");
   }
   return commit(prisma, input.excelData, { incidents, previous, files, userId });
+}
+
+// Only fields derived from a route edit may be patched. Group identical changes
+// so renaming a road with many incidents usually takes one UPDATE.
+export async function saveRouteChanges(prisma, input) {
+  if (!Array.isArray(input?.incidents)) throw new InputError("Thiếu danh sách vụ TNGT");
+  const seen = new Set();
+  const batches = new Map();
+  for (const item of input.incidents) {
+    if (!object(item) || typeof item.id !== "string" || !item.id.trim() || seen.has(item.id)
+        || !object(item.changes) || !Object.keys(item.changes).length) {
+      throw new InputError("Thay đổi vụ TNGT không hợp lệ");
+    }
+    seen.add(item.id);
+    const changes = {};
+    for (const field of Object.keys(item.changes).sort()) {
+      const value = item.changes[field];
+      const valid = ["route", "office", "project", "mgmt"].includes(field)
+        ? typeof value === "string"
+        : ["lat", "lng"].includes(field) && Number.isFinite(value);
+      if (!valid) throw new InputError("Trường cập nhật tuyến không hợp lệ");
+      changes[field] = value;
+    }
+    const previous = item.previous ?? {};
+    if (!object(previous) || Object.keys(previous).some(field =>
+      !Object.hasOwn(changes, field) || typeof previous[field] !== typeof changes[field]))
+      throw new InputError("Dữ liệu vụ TNGT ban đầu không hợp lệ");
+    const key = JSON.stringify([changes, previous]);
+    if (!batches.has(key)) batches.set(key, { ids: [], changes, previous });
+    batches.get(key).ids.push(item.id);
+  }
+  return commit(prisma, input, undefined, batches.values(), routeDelta(input));
 }

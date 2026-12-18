@@ -18,7 +18,11 @@ async function gsPost(body) {
     body: JSON.stringify(body),
   });
   const j = await r.json();
-  if (!r.ok || !j.ok) throw new Error(j.error || `Lỗi API (${r.status})`);
+  if (!r.ok || !j.ok) {
+    const error = new Error(j.error || `Lỗi API (${r.status})`);
+    error.status = r.status;
+    throw error;
+  }
   return j;
 }
 

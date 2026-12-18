@@ -10,7 +10,8 @@ let sheetsInitialized = false;
 
 async function ensureExcelData(...scopes) {
   try {
-    await backendWriteQueue.catch(() => {});
+    // Already loaded tabs can use the optimistic state while writes are pending.
+    if (scopes.some(scope => !excelStore.has(scope))) await backendWriteQueue.catch(() => {});
     await Promise.all(scopes.map(scope => excelStore.load(scope)));
     if (excelStore.has("sheets") && !sheetsInitialized) {
       // Loading a tab must not persist inferred columns or replace incidents.

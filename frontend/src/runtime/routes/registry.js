@@ -4,13 +4,30 @@ import { markEdited, mk, regKey, regLookup } from "./lookup.js";
 import { regEntryFromRow } from "./segments.js";
 import { $, kmVal, norm, toast } from "../core/format.js";
 import { MG_B, MG_D, normMg } from "../core/constants.js";
-import { saveInc, saveReg } from "../core/persistence.js";
+import { patchIncident, saveRouteEdit, saveReg } from "../core/persistence.js";
 import { renderAll } from "../navigation.js";
 import { ensureLibrary } from "../core/libraries.js";
 
+// randomUUID requires HTTPS. getRandomValues also works on a local HTTP network.
+function newSegmentId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.+)$/, "$1-$2-$3-$4-$5");
+}
+
 export const registryRowsView = createView();
 
-function applyRegFromExcel(silent) {
+function applyRegFromExcel(silent, persist = true) {
+  const blocked = new Set(S.regDel);
+  const existing = new Map();
+  for (const r of S.routeReg) {
+    if (r.edited) blocked.add(r.origKey);
+    const key = regKey(r);
+    if (!existing.has(key)) existing.set(key, r);
+  }
   let n = 0,
     fl = 0;
   const conf = [];
@@ -32,15 +49,8 @@ function applyRegFromExcel(silent) {
       const { gk, road, route, office, project, kmFrom: kf, kmTo: kt, len, label: desc } = e,
         mg = e.mgRaw,
         isBranch = !e.main;
-      if (S.regDel.includes(gk) || S.routeReg.some((x) => x.edited && x.origKey === gk)) return;
-      const ex = S.routeReg.find(
-        (x) =>
-          norm(x.route) === norm(route) &&
-          (x.office || "") === office &&
-          (x.kmFrom ?? null) === kf &&
-          (x.kmTo ?? null) === kt &&
-          (x.label || "") === desc,
-      );
+      if (blocked.has(gk)) return;
+      const ex = existing.get(gk);
       if (ex) {
         let ch = 0;
         if (!ex.project && project && normMg(ex.mgmt) === MG_B) {
@@ -68,6 +78,7 @@ function applyRegFromExcel(silent) {
         return;
       }
       S.routeReg.push({
+        segmentId: newSegmentId(),
         route,
         road,
         office,
@@ -80,9 +91,11 @@ function applyRegFromExcel(silent) {
         main: !isBranch,
         src: sh.file || "",
       });
+      existing.set(gk, S.routeReg.at(-1));
       n++;
     });
   });
+  if (!persist) return { n, fl, conf };
   saveReg();
   renderAll();
   if (!silent || n)
@@ -102,31 +115,40 @@ const nv = (s) => {
 let regFilter = { q: "", office: "" },
   regEditing = -1;
 /** Áp dụng thay đổi cho 1 dòng danh mục; đồng bộ tên tuyến / dự án sang các vụ TNGT đã nhập thuộc đoạn này */
-function applyRegEdit(i, ch, opts = {}) {
+async function applyRegEdit(i, ch, opts = {}) {
   const r = S.routeReg[i];
-  const old = { route: r.route, project: r.project || "" };
-  const aff = S.incidents.filter((x) => regLookup(x.route, x.office, kmVal(x)) === r);
-  markEdited(r);
-  Object.assign(r, ch);
-  aff.forEach((x) => {
-    if (ch.route !== undefined && ch.route !== old.route) x.route = ch.route;
-    if (
-      ch.project !== undefined &&
-      ch.project !== old.project &&
-      normMg(x.mgmt) === MG_B &&
-      (!x.project || x.project === old.project)
-    )
-      x.project = ch.project;
-    if (opts.applyMgmt && ch.mgmt !== undefined && normMg(ch.mgmt)) x.mgmt = normMg(ch.mgmt);
-  });
-  saveReg();
-  if (aff.length) saveInc();
-  return aff.length;
+  const changed = (key) => Object.hasOwn(ch, key) && ch[key] !== (r[key] ?? (typeof ch[key] === "string" ? "" : null));
+  const rename = changed("route");
+  const project = changed("project");
+  const management = opts.applyMgmt && normMg(ch.mgmt);
+  const patches = new Map();
+  if (rename || project || management) {
+    for (const x of S.incidents) {
+      if (regLookup(x.route, x.office, kmVal(x)) !== r) continue;
+      if (rename) patchIncident(patches, x, { route: ch.route });
+      if (project && normMg(x.mgmt) === MG_B && (!x.project || x.project === r.project))
+        patchIncident(patches, x, { project: ch.project });
+      if (management) patchIncident(patches, x, { mgmt: management });
+    }
+  }
+  if (Object.keys(ch).some(changed)) {
+    markEdited(r);
+    Object.assign(r, ch);
+  } else if (!patches.size) return null;
+  try {
+    const pending = saveRouteEdit(patches);
+    renderAll();
+    await pending;
+    return patches.size;
+  } catch {
+    // The queue already displayed the server error.
+    return null;
+  }
 }
 
-function setReg(i, k, v) {
-  const n = applyRegEdit(i, { [k]: v });
-  renderAll();
+async function setReg(i, k, v) {
+  const n = await applyRegEdit(i, { [k]: v });
+  if (n === null) return;
   if (n && (k === "route" || k === "project"))
     toast(`Đã cập nhật, đồng bộ ${n} vụ TNGT thuộc đoạn này`);
 }
@@ -137,6 +159,7 @@ function addReg() {
 
 function dupReg(i) {
   const r = Object.assign({}, S.routeReg[i]);
+  r.segmentId = newSegmentId();
   delete r.edited;
   delete r.origKey;
   r.src = "";
@@ -221,7 +244,7 @@ function closeRegEdit() {
   regEditing = -1;
 }
 
-function saveRegEdit() {
+async function saveRegEdit() {
   const route = $("rm-route").value.trim();
   if (!route) {
     toast("Vui lòng nhập tên tuyến đường");
@@ -245,15 +268,22 @@ function saveRegEdit() {
   };
   let n = 0;
   if (regEditing >= 0) {
-    n = applyRegEdit(regEditing, ch, {
-      applyMgmt: $("rm-apply").checked,
-    });
+    const r = S.routeReg[regEditing];
+    if (ch.road === (r.road || r.route)) delete ch.road;
+    if (ch.main === (r.main !== false)) delete ch.main;
+    if (ch.office === (r.office || "III.1")) delete ch.office;
+    if (ch.mgmt === (normMg(r.mgmt) || MG_D) && !$("rm-apply").checked) delete ch.mgmt;
+    const pending = applyRegEdit(regEditing, ch, { applyMgmt: $("rm-apply").checked });
+    closeRegEdit();
+    n = await pending;
+    if (n === null) return;
   } else {
-    S.routeReg.push(Object.assign({ src: "" }, ch));
-    saveReg();
+    S.routeReg.push(Object.assign({ src: "", segmentId: newSegmentId() }, ch));
+    const pending = saveRouteEdit(new Map());
+    closeRegEdit();
+    renderAll();
+    await pending;
   }
-  closeRegEdit();
-  renderAll();
   toast(`Đã lưu thay đổi${n ? ` – đồng bộ ${n} vụ TNGT` : ""}`);
 }
 

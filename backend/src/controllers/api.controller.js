@@ -22,6 +22,7 @@ import {
   getExcelData,
   importExcel,
   saveExcelData,
+  saveRouteChanges,
 } from "../services/excel.service.js";
 import {
   readSessionToken,
@@ -131,6 +132,8 @@ export async function postAction(request, response) {
       ? { files: request.body.files, userId: request.authSession.user.id }
       : undefined;
     await saveIncidentList(prisma, action, data, source);
+  } else if (action === "saveRouteChanges") {
+    return response.json({ ok: true, data: await saveRouteChanges(prisma, data) });
   } else if (action === "saveExcelData") {
     return response.json({ ok: true, data: await saveExcelData(prisma, data) });
   } else if (action === "importExcel") {

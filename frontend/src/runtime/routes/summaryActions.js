@@ -7,7 +7,7 @@ import { $, kmVal, norm } from "../core/format.js";
 import { saveRouteSettings } from "../core/shared.js";
 import { routeChanged } from "./editor.js";
 import { MG_B, MG_D } from "../core/constants.js";
-import { saveInc } from "../core/persistence.js";
+import { patchIncident, saveInc } from "../core/persistence.js";
 
 export const routeChangeView = createView();
 
@@ -60,6 +60,22 @@ async function editRoadDash(t) {
       e.select();
     }
   }, 30);
+}
+
+function renameRules(oldName, newName, replacements = {}) {
+  let changed = false;
+  function rename(record, key) {
+    const name = record[key];
+    const next = name === oldName ? newName : Object.hasOwn(replacements, name) && replacements[name];
+    if (next && next !== name) {
+      record[key] = next;
+      changed = true;
+    }
+  }
+  for (const rule of Object.values(S.settings.routeFix || {})) rename(rule, "route");
+  const aliases = S.settings.routeAlias || {};
+  for (const key of Object.keys(aliases)) rename(aliases, key);
+  return changed;
 }
 
 async function applyRoadRename() {
@@ -141,29 +157,20 @@ async function applyRoadRename() {
         if (r.label) r.label = fix(r.label);
       }
     });
+  const targets = new Set([nn, ...Object.values(rmap)]);
+  const patches = new Map();
   m.incs.forEach((i) => {
-    if (norm(renameRoute(i.route)) === nr) {
-      i.route = nn;
-      nInc++;
-    } else if (rmap[i.route]) {
-      i.route = rmap[i.route];
+    const route = norm(renameRoute(i.route)) === nr ? nn : rmap[i.route];
+    if (route && route !== i.route) {
+      patchIncident(patches, i, { route });
       nInc++;
     }
   });
-  const R = S.settings.routeFix || {};
-  Object.keys(R).forEach((k) => {
-    if (R[k].route === road) R[k].route = nn;
-    else if (rmap[R[k].route]) R[k].route = rmap[R[k].route];
-  });
-  const A = S.settings.routeAlias || {};
-  Object.keys(A).forEach((k) => {
-    if (A[k] === road) A[k] = nn;
-    else if (rmap[A[k]]) A[k] = rmap[A[k]];
-  });
-  saveRouteSettings();
+  const settingsChanged = renameRules(road, nn, rmap);
   closeRd();
   await routeChanged(
     `Đã đổi tên tuyến “${road}” → “${nn}”: ${nSheet} dòng số liệu tuyến, ${m.regs.length} đoạn danh mục, ${nInc} vụ TNGT (số liệu giữ nguyên)`,
+    { patches, settingsChanged, matches: i => patches.has(i.id) || targets.has(i.route) },
   );
 }
 
@@ -209,12 +216,12 @@ async function applyRoadDelete() {
   S.routeReg = S.routeReg.filter(
     (r) => !((r.office || "Chưa xác định") === office && (r.road || r.route) === road),
   );
+  const patches = new Map();
   keep.forEach(({ i, mg, pj }) => {
-    i.route = tg || UNK_ROUTE;
-    if (mg === MG_D || mg === MG_B) i.mgmt = mg;
-    if (mg === MG_B && pj) i.project = pj;
+    patchIncident(patches, i, { route: tg || UNK_ROUTE });
+    if (mg === MG_D || mg === MG_B) patchIncident(patches, i, { mgmt: mg });
+    if (mg === MG_B && pj) patchIncident(patches, i, { project: pj });
   });
-  saveInc();
   const R = S.settings.routeFix || {};
   Object.keys(R).forEach((k) => {
     if (R[k].route === road) delete R[k];
@@ -223,6 +230,7 @@ async function applyRoadDelete() {
   closeRd();
   await routeChanged(
     `Đã xóa tên tuyến “${road}”: ${n.rows} dòng số liệu tuyến, ${n.regs} đoạn danh mục; ${n.incs} vụ TNGT được giữ nguyên${n.incs ? ` và chuyển sang “${tg || UNK_ROUTE}”` : ""}`,
+    { patches },
   );
 }
 
@@ -338,25 +346,19 @@ async function applyRouteRename() {
         r.label = nn + String(r.label).slice(route.length);
     }
   });
+  const patches = new Map();
   let nInc = 0;
   S.incidents.forEach((i) => {
     if (!i.demo && i.route === route && (i.office || "Chưa xác định") === office) {
-      i.route = nn;
+      patchIncident(patches, i, { route: nn });
       nInc++;
     }
   });
-  const R = S.settings.routeFix || {};
-  Object.keys(R).forEach((k) => {
-    if (R[k].route === route) R[k].route = nn;
-  });
-  const A = S.settings.routeAlias || {};
-  Object.keys(A).forEach((k) => {
-    if (A[k] === route) A[k] = nn;
-  });
-  saveRouteSettings();
+  const settingsChanged = renameRules(route, nn);
   closeRd();
   await routeChanged(
     `Đã đổi tên tuyến “${route}” → “${nn}”: ${nSheet} dòng số liệu tuyến, ${m.regs.length} đoạn danh mục, ${nInc} vụ TNGT`,
+    { patches, settingsChanged, matches: i => patches.has(i.id) || i.route === nn },
   );
 }
 

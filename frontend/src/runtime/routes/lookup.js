@@ -56,12 +56,26 @@ function regNK(r) {
   return k;
 }
 
+let registry, indexSize, byName;
+
+function invalidateRouteIndex() {
+  registry = byName = undefined;
+}
+
 function regLookup(route, office, km) {
-  const n = norm(renameRoute(route));
-  let c = S.routeReg.filter((r) => {
-    const k = regNK(r);
-    return k.a === n || k.b === n;
-  });
+  if (registry !== S.routeReg || indexSize !== S.routeReg.length) {
+    registry = S.routeReg;
+    indexSize = registry.length;
+    byName = new Map();
+    for (const r of registry) {
+      const { a, b } = regNK(r);
+      for (const key of a === b ? [a] : [a, b]) {
+        if (!byName.has(key)) byName.set(key, []);
+        byName.get(key).push(r);
+      }
+    }
+  }
+  let c = byName.get(norm(renameRoute(route))) || [];
   if (!c.length) return null;
   const co = c.filter((r) => !r.office || r.office === office);
   if (co.length) c = co;
@@ -157,6 +171,7 @@ function applyRouteFixRules(list) {
 export {
   applyRouteFixRules,
   groupOf,
+  invalidateRouteIndex,
   isExcluded,
   isJunkRoute,
   markEdited,

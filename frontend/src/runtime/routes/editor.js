@@ -1,15 +1,15 @@
 import { createView } from "../core/view.js";
 import { preloadRoutes } from "../../data/preload.js";
 import { MG_B, RR_LABEL, normMg } from "../core/constants.js";
-import { LS, S } from "../core/state.js";
+import { LS, S, connection } from "../core/state.js";
 import { loadPreload, saveRouteSheets } from "../excel/importRoutes.js";
-import { saveInc, saveReg } from "../core/persistence.js";
+import { patchIncident, saveRouteEdit } from "../core/persistence.js";
 import { applyRegFromExcel } from "./registry.js";
 import { applyCompanies } from "./companies.js";
 import { refreshIncidentCoords } from "../excel/routeMapping.js";
 import { renderAll } from "../navigation.js";
-import { $, kmVal, toast } from "../core/format.js";
-import { mk, regLookup } from "./lookup.js";
+import { $, kmVal, norm, toast } from "../core/format.js";
+import { invalidateRouteIndex, mk, regKey, regLookup, renameRoute } from "./lookup.js";
 import { findRegOfRow, regEntryFromRow, routeRowRemoveReg, rowIdKey } from "./segments.js";
 import { renderRoutes, visibleRouteColumns } from "./table.js";
 import { kmCellVal } from "../excel/coordinates.js";
@@ -22,40 +22,45 @@ export const routeRowFormView = createView();
 let RRE = { si: -1, ri: -1 };
 
 /** Sau khi sửa / xóa: đồng bộ danh mục tuyến, BOT-DNDA, các vụ TNGT, tọa độ, bộ lọc, bản đồ, Dashboard, báo cáo */
-async function routeChanged(msg, ctx) {
-  ctx = ctx || {};
-  let nUp = 0;
-  if (ctx.eOld && ctx.eNew && ctx.aff && ctx.aff.length) {
-    ctx.aff.forEach((x) => {
-      let ch = false;
-      if (ctx.eNew.route !== ctx.eOld.route && x.route === ctx.eOld.route) {
-        x.route = ctx.eNew.route;
-        ch = true;
-      }
-      if (ctx.eNew.office && ctx.eNew.office !== ctx.eOld.office && x.office === ctx.eOld.office) {
-        x.office = ctx.eNew.office;
-        ch = true;
-      }
-      if (
-        ctx.eNew.project !== ctx.eOld.project &&
-        normMg(x.mgmt) === MG_B &&
-        (!x.project || x.project === ctx.eOld.project)
-      ) {
-        x.project = ctx.eNew.project;
-        ch = true;
-      }
-      if (ch) nUp++;
-    });
+async function routeChanged(msg, ctx = {}) {
+  const { eOld, eNew, aff = [], patches = new Map(), rebuild = true, records } = ctx;
+  const start = ctx.start ?? performance.now();
+  for (const x of aff) {
+    if (eNew.route !== eOld.route && (x.route === eOld.route || x.route === ctx.previousRoute))
+      patchIncident(patches, x, { route: eNew.route });
+    if (eNew.office && eNew.office !== eOld.office && x.office === eOld.office)
+      patchIncident(patches, x, { office: eNew.office });
+    if (eNew.project !== eOld.project && normMg(x.mgmt) === MG_B &&
+        (!x.project || x.project === eOld.project))
+      patchIncident(patches, x, { project: eNew.project });
   }
-  LS.set("tngt_routemap", S.routeMap);
-  await saveRouteSheets();
-  saveReg();
-  applyRegFromExcel(true);
-  applyCompanies();
-  const nc = refreshIncidentCoords();
-  saveReg();
-  saveInc();
+  const nUp = aff.length ? patches.size : 0;
+  if (rebuild) applyRegFromExcel(true, false);
+  if (rebuild || records?.length) applyCompanies(records, false);
+  invalidateRouteIndex();
+  const registryDone = performance.now();
+  const nc = ctx.coords === false ? 0 : refreshIncidentCoords(patches, ctx.matches);
+  const coordsDone = performance.now();
+  if (!connection.connected) {
+    LS.set("tngt_routemap", S.routeMap);
+    LS.set("tngt_regdel", S.regDel);
+    await saveRouteSheets();
+  }
+  const pending = saveRouteEdit(patches);
+  const rules = ctx.settingsChanged ? saveRouteSettings() : undefined;
   renderAll();
+  const rendered = performance.now();
+  try {
+    await Promise.all([pending, rules]);
+  } catch {
+    // The write queue reports conflicts. Never show a success toast on failure.
+    return;
+  }
+  const saved = performance.now();
+  console.debug("Thời gian cập nhật tuyến (ms)", {
+    registry: registryDone - start, coordinates: coordsDone - registryDone,
+    save: saved - rendered, render: rendered - coordsDone, incidents: patches.size,
+  });
   toast(msg + (nUp ? ` – đồng bộ ${nUp} vụ TNGT` : "") + (nc ? `, bổ sung tọa độ ${nc} vụ` : ""));
 }
 
@@ -107,11 +112,8 @@ function editRouteRow(si, ri) {
     mapped = columns.filter((c) => c in lab),
     others = columns.filter((c) => !(c in lab));
   const e0 = isNew ? null : regEntryFromRow(sh, m, row),
-    nInc = e0
-      ? S.incidents.filter(
-          (x) => regLookup(x.route, x.office, kmVal(x)) === findRegOfRow(sh, e0.gk),
-        ).length
-      : 0;
+    rg = e0 && findRegOfRow(sh, e0.gk),
+    nInc = rg ? S.incidents.filter((x) => regLookup(x.route, x.office, kmVal(x)) === rg).length : 0;
   routeRowFormView.publish({ isNew, sh, nInc, mapped, others, lab, hdr, row });
 }
 
@@ -122,6 +124,7 @@ function closeRouteRow() {
 }
 
 async function saveRouteRow() {
+  const start = performance.now();
   const { si, ri } = RRE,
     sh = S.routeSheets[si];
   if (!sh) return;
@@ -137,8 +140,9 @@ async function saveRouteRow() {
     let v = el.value.trim();
     const o = nr[c];
     if (typeof o === "number" && v !== "" && /^-?\d+([.,]\d+)?$/.test(v)) v = +v.replace(",", ".");
-    nr[c] = v;
+    if (String(o ?? "").trim() !== String(v)) nr[c] = v;
   });
+  if (!isNew && nr.every((v, c) => v === row[c])) return closeRouteRow();
   if (m.name !== undefined && m.name !== "" && String(nr[+m.name] ?? "").trim() === "") {
     alert("Tên tuyến không được để trống.");
     return;
@@ -156,12 +160,38 @@ async function saveRouteRow() {
     eNew = regEntryFromRow(sh, m, nr),
     idOld = old ? rowIdKey(sh, old) : "",
     idNew = rowIdKey(sh, nr);
-  let aff = [];
-  if (eOld) {
-    const rg = findRegOfRow(sh, eOld.gk);
-    if (rg) aff = S.incidents.filter((x) => regLookup(x.route, x.office, kmVal(x)) === rg);
-    routeRowRemoveReg(sh, eOld.gk);
-  }
+  const rebuildEntry = isNew || JSON.stringify(eOld) !== JSON.stringify(eNew);
+  const rg = rebuildEntry && eOld && findRegOfRow(sh, eOld.gk);
+  const sync = rg && eNew && ["route", "office", "project"].some(k => eOld[k] !== eNew[k]);
+  const aff = sync ? S.incidents.filter(x => regLookup(x.route, x.office, kmVal(x)) === rg) : [];
+  const coords = isNew || ["name", "desc", "km", "kmStart", "kmEnd", "lat", "lng", "latEnd", "lngEnd", "office", "unit", "rtype"]
+    .some(k => m[k] !== "" && m[k] != null && old[m[k]] !== nr[m[k]]);
+  const names = new Set([eOld?.road, eOld?.route, eNew?.road, eNew?.route, old?.[m.name], nr[m.name]]
+    .filter(Boolean).map(v => norm(renameRoute(v))));
+  const matches = (x) => {
+    if (names.has(norm(renameRoute(x.route)))) return true;
+    const segment = regLookup(x.route, null, kmVal(x));
+    return segment && names.has(norm(renameRoute(segment.road || segment.route)));
+  };
+  // A registry entry can represent duplicate spreadsheet rows. Keep the
+  // old segment if another source row still refers to the original key.
+  const shared = rg && eNew && eOld.gk !== eNew.gk && S.routeSheets.some(sheet => {
+    const map = S.routeMap[mk(sheet)] || {};
+    const col = map.name;
+    if (col == null || col === "") return false;
+    return sheet.aoa.some((other, index) => index > sheet.headerRow && other !== row &&
+      regEntryFromRow(sheet, map, other)?.gk === eOld.gk);
+  });
+  // Keep the UUID and position unless the edit splits or merges segments.
+  let rebuild = rebuildEntry, records;
+  if (rg && eNew && !shared && !S.routeReg.some(r => r !== rg &&
+      (regKey(r) === eNew.gk || r.origKey === eNew.gk || regKey(r) === eOld.gk))) {
+    const { gk, mgRaw, ...replacement } = eNew;
+    if (rg.segmentId) replacement.segmentId = rg.segmentId;
+    S.routeReg[S.routeReg.indexOf(rg)] = replacement;
+    records = [replacement];
+    rebuild = false;
+  } else if (rebuildEntry && eOld) routeRowRemoveReg(sh, eOld.gk);
   if (isNew) sh.aoa.push(nr);
   else sh.aoa[ri] = nr;
   sh.deleted = sh.deleted || [];
@@ -173,13 +203,12 @@ async function saveRouteRow() {
     sh.superseded = sh.superseded.filter((k) => k !== idNew);
   }
   sh.merged = true;
-  if (eNew) {
+  if (rebuildEntry && eNew) {
     S.regDel = S.regDel.filter((k) => k !== eNew.gk);
-    LS.set("tngt_regdel", S.regDel);
   }
   closeRouteRow();
   await routeChanged(isNew ? "Đã thêm dòng số liệu tuyến" : "Đã lưu dòng số liệu tuyến", {
-    aff,
+    start, aff, rebuild, records, coords, matches, previousRoute: rg?.route,
     eOld,
     eNew,
   });

@@ -1,9 +1,10 @@
+import { importedLines } from "./coordinates.js";
 import { norm, toast } from "../core/format.js";
 import { LS, S } from "../core/state.js";
 import { mk } from "../routes/lookup.js";
 import { MAP_LABEL } from "../core/constants.js";
 import { computeCoords } from "../routes/geometry.js";
-import { saveInc } from "../core/persistence.js";
+import { patchIncident, saveInc } from "../core/persistence.js";
 import { applyRegFromExcel } from "../routes/registry.js";
 import { applyCompanies } from "../routes/companies.js";
 import { renderAll } from "../navigation.js";
@@ -176,18 +177,20 @@ function detectOffice(fn, aoas) {
   return ks[0] || "";
 }
 /** Bổ sung tọa độ cho các vụ TNGT còn thiếu, dựa trên số liệu tuyến vừa nạp (không ghi đè tọa độ đã có) */
-function refreshIncidentCoords() {
-  let n = 0;
+function refreshIncidentCoords(patches, matches = () => true) {
+  let n = 0, lines;
+  const getLines = () => (lines ??= importedLines());
   S.incidents.forEach((i) => {
-    if (i.kmUnknown || (+i.lat && +i.lng)) return;
-    const p = computeCoords(i.route, i.km, i.m);
+    if (i.kmUnknown || (+i.lat && +i.lng) || !matches(i)) return;
+    const p = computeCoords(i.route, i.km, i.m, getLines);
     if (p) {
-      i.lat = +p[0].toFixed(6);
-      i.lng = +p[1].toFixed(6);
+      const coords = { lat: +p[0].toFixed(6), lng: +p[1].toFixed(6) };
+      if (patches) patchIncident(patches, i, coords);
+      else Object.assign(i, coords);
       n++;
     }
   });
-  if (n) saveInc();
+  if (n && !patches) saveInc();
   return n;
 }
 

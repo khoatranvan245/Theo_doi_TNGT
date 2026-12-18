@@ -5,7 +5,7 @@ import { isJunkRoute, regLookup, renameRoute } from "./lookup.js";
 import { S } from "../core/state.js";
 import { MG_B, OFFICES, normMg } from "../core/constants.js";
 import { saveRouteSettings } from "../core/shared.js";
-import { saveInc } from "../core/persistence.js";
+import { patchIncident, saveRouteEdit } from "../core/persistence.js";
 import { applyCompanies } from "./companies.js";
 import { renderAll } from "../navigation.js";
 
@@ -134,15 +134,14 @@ function closeRouteFix() {
   routeFixFormView.publish(null);
 }
 
-function rfApply(it, reg) {
+function rfApply(it, reg, patches) {
   let n = 0;
   S.incidents.forEach((i) => {
     if (i.demo || (i.office || "") !== it.office || i.route !== it.route) return;
     if (regLookup(i.route, i.office, kmVal(i))) return;
-    i.route = reg.route;
-    if (reg.office) i.office = reg.office;
-    i.mgmt = normMg(reg.mgmt) || "";
-    if (normMg(reg.mgmt) === MG_B && reg.project) i.project = reg.project;
+    patchIncident(patches, i, { route: reg.route, mgmt: normMg(reg.mgmt) || "" });
+    if (reg.office) patchIncident(patches, i, { office: reg.office });
+    if (normMg(reg.mgmt) === MG_B && reg.project) patchIncident(patches, i, { project: reg.project });
     n++;
   });
   S.settings.routeFix = S.settings.routeFix || {};
@@ -155,7 +154,20 @@ function rfApply(it, reg) {
   return n;
 }
 
-function applyRouteFix(k) {
+async function commitFixes(patches) {
+  applyCompanies(S.routeReg, false);
+  try {
+    const pending = Promise.all([saveRouteEdit(patches), saveRouteSettings()]);
+    renderAll();
+    openRouteFix();
+    await pending;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function applyRouteFix(k) {
   const it = RFIX.items[k],
     sel = $("rf_" + k);
   if (!it || !sel || sel.value === "") {
@@ -164,23 +176,21 @@ function applyRouteFix(k) {
   }
   const reg = S.routeReg[+sel.value];
   if (!reg) return;
-  const n = rfApply(it, reg);
-  saveRouteSettings();
-  saveInc();
-  applyCompanies();
-  renderAll();
-  openRouteFix();
+  const patches = new Map();
+  const n = rfApply(it, reg, patches);
+  if (!(await commitFixes(patches))) return;
   toast(`Đã gán “${it.route}” → “${reg.route}” cho ${n} vụ; các lần nhập sau tự nhận`);
 }
 
-function applySureSuggestions() {
+async function applySureSuggestions() {
+  const patches = new Map();
   let n = 0,
     v = 0;
   RFIX.items.forEach((it) => {
     if (it.type !== "name" || isJunkRoute(it.route)) return;
     const sg = routeSuggest(it.route, it.office);
     if (sg.length && sg[0].score >= 6 && (sg.length === 1 || sg[0].score - sg[1].score >= 3)) {
-      n += rfApply(it, sg[0].reg);
+      n += rfApply(it, sg[0].reg, patches);
       v++;
     }
   });
@@ -188,11 +198,7 @@ function applySureSuggestions() {
     toast("Không có đề xuất nào đủ chắc chắn – hãy chọn tay từng tuyến");
     return;
   }
-  saveRouteSettings();
-  saveInc();
-  applyCompanies();
-  renderAll();
-  openRouteFix();
+  if (!(await commitFixes(patches))) return;
   toast(`Đã gán ${v} tên tuyến (${n} vụ)`);
 }
 /** Các lần nhập sau: tự gán theo quy tắc đã chọn */

@@ -152,14 +152,14 @@ function pointAtKm(route, kv) {
 const findRoute = (code) =>
   ROUTES.find((r) => norm(r.code) === norm(code));
 
-function computeCoords(route, km, m) {
+function computeCoords(route, km, m, getLines = importedLines) {
   route = renameRoute(route);
   const r = findRoute(route);
   if (r) return pointAtKm(r, Number(km) + Number(m || 0) / 1000);
   // tuyến nạp từ Excel: nội suy theo lý trình nếu có điểm tọa độ
   const _rg = regLookup(route, null, Number(km) + Number(m || 0) / 1000),
     _rn = _rg ? _rg.road || _rg.route : route;
-  const L = importedLines().find(
+  const L = getLines().find(
     (l) =>
       (norm(l.name) === norm(route) || norm(l.name) === norm(_rn)) &&
       l.pts.length &&

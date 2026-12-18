@@ -98,3 +98,11 @@ Có thể đặt `TEST_DATABASE_URL` trỏ tới PostgreSQL thử nghiệm và c
 Nếu frontend và backend triển khai ở hai origin khác nhau, đặt `FRONTEND_ORIGIN` trong Environment Variables của backend trên Vercel bằng origin đầy đủ của frontend (ví dụ `https://ten-frontend.vercel.app`, không thêm `/`). Backend chỉ cho phép origin này gọi API; cookie đăng nhập được cấu hình cho request khác origin.
 
 URL backend mặc định là `/api`. Các vụ TNGT, lịch sử báo cáo tháng, danh sách DNDA và dữ liệu tuyến nạp từ Excel được lưu trong PostgreSQL; nếu backend không kết nối, thao tác nhập Excel sẽ báo lỗi thay vì chỉ lưu trong trình duyệt.
+
+### Cập nhật từng đoạn tuyến
+
+Migration `20261218090000_route_segment_id` tạo UUID duy nhất cho mỗi đoạn tuyến hiện có. Trước khi nâng cấp, sao lưu PostgreSQL và tạm dừng ghi từ phiên bản cũ. Trong thư mục `backend`, chạy `npx prisma generate` rồi `npx prisma migrate deploy`. Triển khai backend trước frontend và tải lại các tab cũ. Trên Windows, dừng tiến trình backend đang dùng Prisma Client nếu Windows khóa tệp DLL trong lúc tạo client.
+
+Action `saveRouteChanges` dành cho quản trị viên. Trường `version` xác định phiên bản Excel, `segments` chứa các đoạn đã sửa theo `segmentId`, `sheets` chứa vị trí sheet và các dòng thay đổi theo chỉ số gốc, `incidents` chứa ID cùng các trường cũ và mới. Máy chủ ghi các phần này trong một giao dịch. Nếu phiên bản hoặc trường vụ TNGT cần sửa đã thay đổi, API trả HTTP 409 và hoàn tác giao dịch. Vị trí dòng chỉ có giá trị trong cùng phiên bản Excel. Khi thay đổi cấu trúc như thêm, xoá hoặc sắp xếp lại dòng, ứng dụng có thể gửi lại cả nhóm dữ liệu liên quan.
+
+Giao diện áp dụng thay đổi ngay và xếp hàng lưu theo thứ tự. Lỗi mạng cho phép thử lại. Khi gặp xung đột, ghi lại nội dung chưa lưu trước khi tải lại trang để lấy dữ liệu mới nhất. Hàng đợi nằm trong bộ nhớ của tab.

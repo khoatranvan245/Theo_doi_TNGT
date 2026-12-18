@@ -53,3 +53,48 @@ test("a failed read can be retried and a mismatched version cannot overwrite loc
   await store.load("reports");
   assert.deepEqual(state.reports, [{ key: "report" }]);
 });
+
+test("queued route edits keep each registry snapshot with its own incident changes", async () => {
+  const state = {}, writes = [];
+  const store = createExcelStore(state, null, async body => {
+    writes.push(body.data);
+    return { data: { version: body.data.version + 1 } };
+  });
+  await store.load("overview", structuredClone(overview));
+  const rename = route => {
+    state.routeReg[0].route = route;
+    return store.prepareRouteSave([{ id: "1", changes: { route } }]);
+  };
+  const first = rename("QL.2"), second = rename("QL.3");
+  await first();
+  await second();
+  assert.deepEqual(writes.map(w => [w.version, w.changes.routeReg[0].route, w.incidents[0].changes.route]),
+    [[3, "QL.2", "QL.2"], [4, "QL.3", "QL.3"]]);
+});
+
+test("two successive changes send only the edited segment and original sheet indices", async () => {
+  const state = {}, writes = [];
+  const store = createExcelStore(state, null, async body => {
+    writes.push(body.data);
+    return { data: { version: body.data.version + 1 } };
+  });
+  const id = crypto.randomUUID();
+  await store.load("overview", { ...overview, routeReg: [
+    { segmentId: crypto.randomUUID(), route: "QL.1" }, { segmentId: id, route: "QL.2" },
+  ] });
+  await store.load("sheets", { version: 3, routeMap: {}, regDel: [],
+    routeSheets: [{ headerRow: 0, aoa: [["Tên"], ["QL.1"], ["QL.2"]] }] });
+  const edit = route => {
+    state.routeReg[1].route = route;
+    state.routeSheets[0].aoa[2][0] = route;
+    return store.prepareRouteSave([]);
+  };
+  const first = edit("QL.3"), second = edit("QL.4");
+  await first();
+  await second();
+  await store.save();
+  assert.deepEqual(writes, ["QL.3", "QL.4"].map((route, i) => ({
+    version: 3 + i, changes: {}, incidents: [], segments: [{ segmentId: id, route }],
+    sheets: [{ position: 0, extra: {}, rows: { 2: [route] } }],
+  })));
+});

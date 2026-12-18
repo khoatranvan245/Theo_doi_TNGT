@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { migrate } from "../test-support/migrate.js";
 import { PrismaClient } from "@prisma/client";
-import { getExcelData, importExcel, saveExcelData } from "../src/services/excel.service.js";
+import { getExcelData, importExcel, saveExcelData, saveRouteChanges } from "../src/services/excel.service.js";
 import { saveIncidentList } from "../src/services/incident.service.js";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -32,10 +32,15 @@ test("PostgreSQL migrates primary, preserves other keys and rolls back conflicti
       { id: "handling", data: { version: 2 } },
     ] });
     await migrate(db, "20261216160000_normalize_excel");
-    assert.deepEqual(await getExcelData(db), { ...legacy, version: 0 });
+    await migrate(db, "20261218090000_route_segment_id");
+    const initial = await getExcelData(db);
+    const ids = initial.routeReg.map(r => r.segmentId);
+    assert.ok(ids[0] && ids[1] && ids[0] !== ids[1]);
+    const migrated = legacy.routeReg.map((r, i) => ({ ...r, segmentId: ids[i] }));
+    assert.deepEqual(initial, { ...legacy, routeReg: migrated, version: 0 });
     assert.equal(await db.route.count(), 1);
     const overview = await getExcelData(db, "overview");
-    assert.deepEqual(overview.routeReg, legacy.routeReg);
+    assert.deepEqual(overview.routeReg, migrated);
     assert.deepEqual(overview.companies, legacy.companies);
     assert.deepEqual(overview.periods, [{ start: "2026-01-01", label: "Kỳ 1" }]);
     assert.deepEqual(overview.routeNames, ["QL.1"]);
@@ -75,6 +80,40 @@ test("PostgreSQL migrates primary, preserves other keys and rolls back conflicti
     } });
     assert.deepEqual((await getExcelData(db, "sheets")).routeSheets,
       [{ aoa: rows }, { aoa: [] }, { aoa: [[false]] }]);
+    const edit = {
+      version: 4, changes: { routeReg: [{ route: "QL.3" }] },
+      incidents: [{ id: "existing", changes: { route: "QL.3" } }],
+    };
+    await assert.rejects(saveRouteChanges(db, {
+      ...edit, incidents: [...edit.incidents, { id: "missing", changes: { office: "III.1" } }],
+    }), err => err.constructor.name === "StateConflict");
+    assert.equal((await getExcelData(db, "overview")).routeReg[0].route, "QL.2");
+    assert.equal((await db.incident.findUnique({ where: { id: "existing" } })).route, "");
+    await saveRouteChanges(db, edit);
+    assert.equal((await getExcelData(db, "overview")).routeReg[0].route, "QL.3");
+    assert.equal((await db.incident.findUnique({ where: { id: "existing" } })).route, "QL.3");
+    assert.equal((await db.incident.findUnique({ where: { id: "new" } })).route, "");
+    const [segment] = (await getExcelData(db, "overview")).routeReg;
+    const delta = {
+      version: 5, changes: {},
+      segments: [{ ...segment, route: "QL.4", kmFrom: 5 }],
+      sheets: [{ position: 0, rows: { 1: ["QL.4", 5] }, extra: { merged: true } }],
+      incidents: [{ id: "existing", changes: { route: "QL.4" }, previous: { route: "QL.3" } }],
+    };
+    await assert.rejects(saveRouteChanges(db, { ...delta, incidents: [
+      { ...delta.incidents[0], previous: { route: "stale" } },
+    ] }), err => err.constructor.name === "StateConflict");
+    assert.deepEqual((await getExcelData(db, "sheets")).routeSheets[0], { aoa: rows });
+    assert.deepEqual((await getExcelData(db, "overview")).routeReg, [segment]);
+    await saveRouteChanges(db, delta);
+    assert.deepEqual((await getExcelData(db, "overview")).routeReg, delta.segments);
+    assert.deepEqual((await getExcelData(db, "sheets")).routeSheets[0],
+      { aoa: [rows[0], ["QL.4", 5], ...rows.slice(2)], merged: true });
+    await assert.rejects(saveRouteChanges(db, delta), err => err.constructor.name === "StateConflict");
+    await saveRouteChanges(db, { version: 6, changes: {}, incidents: [],
+      sheets: [{ position: 0, rows: { 1: ["QL.5"], 3: ["QL.6"] }, extra: {} }] });
+    assert.deepEqual((await getExcelData(db, "sheets")).routeSheets[0].aoa,
+      [rows[0], ["QL.5"], rows[2], ["QL.6"]]);
   } finally {
     await db.$executeRawUnsafe('DROP SCHEMA IF EXISTS "' + schema + '" CASCADE');
     await db.$disconnect();

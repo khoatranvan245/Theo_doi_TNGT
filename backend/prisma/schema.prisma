@@ -95,6 +95,7 @@ model Route {
 }
 
 model RouteSegment {
+  segmentId String @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   position Int     @id
   route    String
   parent   Route   @relation(fields: [route], references: [name])

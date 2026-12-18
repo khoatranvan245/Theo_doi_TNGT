@@ -4,11 +4,11 @@ import { norm } from "../core/format.js";
 import { LS, S } from "../core/state.js";
 import { saveReg } from "../core/persistence.js";
 
-function applyCompanies() {
+function applyCompanies(records = S.routeReg, persist = true) {
   /* Chỉ ghi chú tên doanh nghiệp dự án (từ báo cáo tháng) vào các đoạn BOT đã có trong số liệu tuyến; KHÔNG thêm đoạn tuyến mới và không đổi thông tin trong file số liệu tuyến */
   S.companies.forEach((cp) => {
     cp.segs.forEach((sg) => {
-      const ents = S.routeReg.filter(
+      const ents = records.filter(
         (r) =>
           r.office === cp.office &&
           normMg(r.mgmt) === MG_B &&
@@ -39,6 +39,7 @@ function applyCompanies() {
       });
     });
   });
+  if (!persist) return;
   saveReg();
   LS.set("tngt_companies", S.companies);
 }
