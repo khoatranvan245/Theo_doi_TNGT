@@ -104,23 +104,23 @@ const FIELDS = [
 ];
 
 const MAP_LABEL = {
-  name: "tên tuyến",
-  desc: "tên đoạn",
-  unit: "đơn vị nhập liệu",
-  kmStart: "lý trình đầu",
-  kmEnd: "lý trình cuối",
-  lng: "kinh độ",
-  lat: "vĩ độ",
-  len: "chiều dài",
-  rtype: "loại đường",
+  name: "Tên tuyến",
+  desc: "Tên đoạn",
+  unit: "Đơn vị nhập liệu",
+  kmStart: "Lý trình đầu",
+  kmEnd: "Lý trình cuối",
+  lng: "Kinh độ",
+  lat: "Vĩ độ",
+  len: "Chiều dài",
+  rtype: "Loại đường",
   office: "Văn phòng",
-  mgmt: "hình thức quản lý",
-  project: "dự án",
+  mgmt: "Hình thức quản lý",
+  project: "Dự án",
 };
 const RR_LABEL = Object.assign({}, MAP_LABEL, {
-  km: "lý trình (điểm)",
-  lngEnd: "kinh độ cuối",
-  latEnd: "vĩ độ cuối",
+  km: "Lý trình (điểm)",
+  lngEnd: "Kinh độ cuối",
+  latEnd: "Vĩ độ cuối",
 });
 
 export {
