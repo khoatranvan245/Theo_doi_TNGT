@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { migrate } from "../test-support/migrate.js";
 import { PrismaClient } from "@prisma/client";
 import { getExcelData, importExcel, saveExcelData } from "../src/services/excel.service.js";
 import { saveIncidentList } from "../src/services/incident.service.js";
@@ -23,27 +23,21 @@ test("PostgreSQL migrates primary, preserves other keys and rolls back conflicti
     routeSheets: [{ key: "a::b", name: "b", file: "a", headerRow: 0, aoa: [["Tên"], ["QL.1"]] }],
     routeMap: { "a::b": { name: "0" } }, regDel: ["deleted"],
   };
-  async function migrate(name) {
-    const sql = await readFile(new URL("../prisma/migrations/" + name + "/migration.sql", import.meta.url), "utf8");
-    await db.$transaction(async tx => {
-      for (const statement of sql.replace(/^--.*$/gm, "").split(";")) {
-        if (!statement.trim() || /^(BEGIN|COMMIT|CREATE SCHEMA)/.test(statement.trim())) continue;
-        await tx.$executeRawUnsafe(statement);
-      }
-    });
-  }
   try {
     await db.$executeRawUnsafe('CREATE SCHEMA "' + schema + '"');
-    await migrate("20261201092700_init");
-    await migrate("20261201101800_excel_import_state");
+    await migrate(db, "20261201092700_init");
+    await migrate(db, "20261201101800_excel_import_state");
     await db.excelImportState.createMany({ data: [
       { id: "primary", data: legacy }, { id: "settings", data: { version: 5 } },
       { id: "handling", data: { version: 2 } },
     ] });
-    await migrate("20261216160000_normalize_excel");
+    await migrate(db, "20261216160000_normalize_excel");
     assert.deepEqual(await getExcelData(db), { ...legacy, version: 0 });
     assert.equal(await db.route.count(), 1);
     const overview = await getExcelData(db, "overview");
+    assert.deepEqual(overview.routeReg, legacy.routeReg);
+    assert.deepEqual(overview.companies, legacy.companies);
+    assert.deepEqual(overview.periods, [{ start: "2026-01-01", label: "Kỳ 1" }]);
     assert.deepEqual(overview.routeNames, ["QL.1"]);
     assert.equal(overview.routeSheets, undefined);
     assert.equal(overview.reports, undefined);
@@ -53,6 +47,8 @@ test("PostgreSQL migrates primary, preserves other keys and rolls back conflicti
     assert.equal(results.find(r => r.status === "rejected").reason.constructor.name, "StateConflict");
     assert.deepEqual((await getExcelData(db, "sheets")).routeSheets, legacy.routeSheets);
     await saveIncidentList(db, "bulk", [{ id: "existing" }], { files: ["employee.xlsx"], userId: "employee" });
+    await saveIncidentList(db, "bulk", [{ id: "existing", route: "Other" }]);
+    assert.equal((await db.incident.findUnique({ where: { id: "existing" } })).route, "");
     const upload = {
       files: ["report.xlsx"], incidents: [{ id: "existing" }],
       excelData: { version: 1, changes: { reports: [] } },
@@ -68,7 +64,7 @@ test("PostgreSQL migrates primary, preserves other keys and rolls back conflicti
     const rows = [["Tên"], ["QL.1"], [""], [0, false]];
     const padded = [...rows, ...Array.from({ length: 6236 }, () => ["", null])];
     await db.excelSheet.update({ where: { position: 0 }, data: { aoa: padded } });
-    await migrate("20261216170000_compact_route_sheets");
+    await migrate(db, "20261216170000_compact_route_sheets");
     const compact = await getExcelData(db, "sheets");
     assert.deepEqual(compact, {
       version: 3, routeMap: legacy.routeMap, regDel: legacy.regDel,

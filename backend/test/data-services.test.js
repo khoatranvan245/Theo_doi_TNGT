@@ -40,13 +40,18 @@ test("clearing incidents deletes every row from the incident table", async () =>
   assert.deepEqual(result, { count: 3 });
 });
 
-test("bulk incident imports skip existing IDs and only create new rows", async () => {
-  const created = [];
+test("bulk imports skip duplicates in PostgreSQL and log the actual insert count", async () => {
+  let logged;
   const transaction = {
     incident: {
-      findMany: async () => [{ id: "existing" }],
-      createMany: async ({ data }) => created.push(...data),
+      createMany: async ({ data, skipDuplicates }) => {
+        assert.equal(skipDuplicates, true);
+        assert.deepEqual(data.map(row => row.id), ["existing", "new"]);
+        return { count: 1 };
+      },
     },
+    excelRevision: { findUniqueOrThrow: async () => ({ version: 3 }) },
+    excelImport: { create: async ({ data }) => { logged = data; } },
   };
   const prisma = {
     $transaction: async (operation) => operation(transaction),
@@ -55,10 +60,8 @@ test("bulk incident imports skip existing IDs and only create new rows", async (
   await saveIncidentList(prisma, "bulk", [
     { id: "existing", narrative: "must not overwrite" },
     { id: "new", narrative: "new incident" },
-  ]);
-
-  assert.deepEqual(created.map(({ id }) => id), ["new"]);
-  assert.equal(created[0].narrative, "new incident");
+  ], { files: ["test.xlsx"], userId: "employee" });
+  assert.equal(logged.incidentCount, 1);
 });
 
 test("Excel imports validate before writing and reject stale workbooks", async () => {

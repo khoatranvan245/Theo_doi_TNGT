@@ -47,16 +47,18 @@ function recordFailedLogin(ip) {
 export async function findCurrentSession(prisma, token) {
   const tokenHash = hashSessionToken(token);
   if (!tokenHash) return null;
-  const session = await prisma.authSession.findUnique({
-    where: { tokenHash },
-    include: { user: true },
-  });
+  const [session] = await prisma.$queryRaw`
+    SELECT s."expiresAt", u.id, u.email, u.name, u.role::text AS role, u.active, u."createdAt"
+    FROM "AuthSession" s JOIN "User" u ON u.id = s."userId"
+    WHERE s."tokenHash" = ${tokenHash}
+  `;
   if (!session) return null;
-  if (session.expiresAt <= new Date() || !session.user.active) {
+  const { expiresAt, ...user } = session;
+  if (expiresAt <= new Date() || !user.active) {
     await prisma.authSession.deleteMany({ where: { tokenHash } });
     return null;
   }
-  return { tokenHash, user: session.user };
+  return { tokenHash, user };
 }
 
 export async function loginUser(prisma, data, ip) {
@@ -112,6 +114,7 @@ export async function logoutUser(prisma, token) {
 
 export async function listUsers(prisma) {
   const users = await prisma.user.findMany({
+    select: { id: true, email: true, name: true, role: true, active: true, createdAt: true },
     orderBy: [{ createdAt: "asc" }, { email: "asc" }],
   });
   return users.map(publicUser);

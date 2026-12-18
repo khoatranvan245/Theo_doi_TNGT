@@ -72,16 +72,28 @@ async function readCollection(tx, key) {
   return key === "regDel" ? rows.map(r => r.key) : rows.map(decode);
 }
 
-// Only send distinct names required by filters, without transferring worksheet cells.
-async function sheetNames(tx) {
-  const rows = await tx.$queryRaw`
-    SELECT DISTINCT btrim(cell ->> (m.columns->>'name')::int) AS name
-    FROM "ExcelSheet" s
-    JOIN "ExcelColumnMapping" m ON m.key = COALESCE(NULLIF(s.key, ''), s.name)
-    CROSS JOIN LATERAL jsonb_array_elements(s.aoa) WITH ORDINALITY AS cells(cell, n)
-    WHERE m.columns->>'name' ~ '^[0-9]{1,6}$' AND n > COALESCE(s."headerRow", 0) + 1
+// A single snapshot for filters and the revision, without the workbook cells.
+async function readOverview(prisma) {
+  const [result] = await prisma.$queryRaw`
+    SELECT version,
+      COALESCE((SELECT json_agg(r ORDER BY position) FROM "RouteSegment" r), '[]') AS "routeReg",
+      COALESCE((SELECT json_agg(c ORDER BY position) FROM "Company" c), '[]') AS companies,
+      COALESCE((SELECT json_agg(json_build_object('start', start, 'label', label) ORDER BY position)
+                FROM "MonthlyReport"), '[]') AS periods,
+      ARRAY(
+        SELECT DISTINCT btrim(cell ->> (m.columns->>'name')::int)
+        FROM "ExcelSheet" s
+        JOIN "ExcelColumnMapping" m ON m.key = COALESCE(NULLIF(s.key, ''), s.name)
+        CROSS JOIN LATERAL jsonb_array_elements(s.aoa) WITH ORDINALITY AS cells(cell, n)
+        WHERE m.columns->>'name' ~ '^[0-9]{1,6}$' AND n > COALESCE(s."headerRow", 0) + 1
+      ) AS "routeNames"
+    FROM "ExcelRevision" WHERE id = 1
   `;
-  return rows.map(r => r.name).filter(Boolean);
+  if (!result) throw new InputError("Cần chạy migration dữ liệu Excel trên máy chủ");
+  return {
+    ...result, routeReg: result.routeReg.map(decode), companies: result.companies.map(decode),
+    routeNames: result.routeNames.filter(Boolean),
+  };
 }
 
 // One statement gives all three collections the same snapshot as the revision.
@@ -100,9 +112,9 @@ async function readSheets(prisma) {
 
 export async function getExcelData(prisma, scope = "all") {
   if (scope === "sheets") return readSheets(prisma);
+  if (scope === "overview") return readOverview(prisma);
   const scopes = {
     all: keys,
-    overview: ["routeReg", "companies"],
     reports: ["reports"],
   };
   if (typeof scope !== "string" || !Object.hasOwn(scopes, scope)) throw new InputError("Nhóm Excel không hợp lệ");
@@ -111,12 +123,6 @@ export async function getExcelData(prisma, scope = "all") {
     if (!revision) throw new InputError("Cần chạy migration dữ liệu Excel trên máy chủ");
     const result = { version: revision.version };
     for (const key of scopes[scope]) result[key] = await readCollection(tx, key);
-    if (scope === "overview") {
-      result.periods = await tx.monthlyReport.findMany({
-        select: { start: true, label: true }, orderBy: { position: "asc" },
-      });
-      result.routeNames = await sheetNames(tx);
-    }
     return result;
   }, { isolationLevel: "RepeatableRead", timeout: 30000 });
 }

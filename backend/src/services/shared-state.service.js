@@ -38,7 +38,9 @@ function validate(key, value) {
 }
 
 export async function getSharedState(prisma, isAdmin) {
-  const rows = await prisma.excelImportState.findMany({ where: { id: { in: keys } } });
+  const rows = await prisma.excelImportState.findMany({
+    where: { id: { in: keys } }, select: { id: true, data: true },
+  });
   const state = Object.fromEntries(rows.map(row => [row.id, row.data]));
   if (!isAdmin && state.handling) {
     state.handling.value = state.handling.value.map(({office, route, kmFrom, kmTo, status, deadline, solution, resp, kn}) =>

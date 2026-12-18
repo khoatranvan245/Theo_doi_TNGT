@@ -49,13 +49,18 @@ Mở URL Vite hiển thị trong terminal. Frontend dùng `/api` theo cấu hìn
 ## API
 
 - `GET /api?action=session`: kiểm tra phiên đăng nhập hiện tại.
+- `GET /api?action=bootstrap` yêu cầu đăng nhập và trả về `{ incidents, shared, overview }` trong `data`. Danh sách vụ đầy đủ phục vụ thống kê và xuất báo cáo. Phần `shared` áp dụng phân quyền như `sharedState`. Phần `overview` chỉ chứa danh mục, doanh nghiệp, tên tuyến, kỳ báo cáo và phiên bản Excel. Các sheet chi tiết vẫn tải khi mở chức năng liên quan.
 - `POST /api` với `{ "action": "login", "data": { "email": "...", "password": "..." } }`; cookie phiên được đặt HttpOnly.
 - `POST /api` với `{ "action": "logout" }`: thu hồi phiên đăng nhập.
 - `GET /api?action=incidents|blackspots|excelData`: cần đăng nhập.
 - ADMIN có toàn quyền. EMPLOYEE được xem dữ liệu và chỉ thêm vụ TNGT bằng biểu mẫu hoặc Excel; không được sửa/xóa dữ liệu. GUEST chỉ được xem dữ liệu.
 - `GET /api?action=users` và các action `createUser`, `updateUser`, `deleteUser` chỉ dành cho ADMIN.
 
-`replaceAll` xóa và thay thế toàn bộ danh sách nên chỉ sử dụng sau khi xác nhận dữ liệu. `bulk` bỏ qua bản ghi có ID đã tồn tại.
+Các phản hồi dữ liệu lớn hỗ trợ gzip khi trình duyệt gửi `Accept-Encoding: gzip`. API giữ `Cache-Control: no-store` cho dữ liệu cần đăng nhập.
+
+Biểu mẫu sử dụng `add` hoặc `update` cho từng vụ. Khi gọi `update`, gửi toàn bộ trường của vụ đó, kể cả thông tin nguồn nhập. Thao tác `delete` chỉ cần ID. `replaceAll` xóa và thay thế toàn bộ danh sách nên chỉ sử dụng sau khi xác nhận dữ liệu. `bulk` bỏ qua bản ghi có ID đã tồn tại.
+
+Migration `20261217090000_incident_datetime_id` bổ sung index theo `datetime, id` để đọc danh sách theo thứ tự thời gian ổn định. Chạy `npx prisma migrate deploy` trong thư mục `backend` khi nâng cấp. Chọn thời điểm ít ghi dữ liệu vì PostgreSQL có thể phải chờ tạo xong index mới ghi tiếp vào bảng `Incident`.
 ## Prisma Client trên Vercel
 
 Khi deploy riêng backend, đặt Root Directory là `backend`. Dùng lệnh cài đặt mặc định hoặc `npm ci` và bật lifecycle scripts để `postinstall` chạy `prisma generate`. Sau khi thay đổi schema, kiểm tra build log có dòng `Generated Prisma Client`. Nếu bản deploy trước dùng client cũ, redeploy một lần với cache build đã tắt.

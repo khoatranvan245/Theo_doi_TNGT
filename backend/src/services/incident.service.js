@@ -69,8 +69,18 @@ export function incidentList(input) {
 }
 
 export async function listIncidents(prisma) {
-  return (await prisma.incident.findMany({ orderBy: { datetime: "asc" } }))
-    .map(responseIncident);
+  // The dashboard and exports need the full dataset. Read the flat rows via
+  // Prisma's raw result path and normalize night without copying every record.
+  const rows = await prisma.$queryRaw`
+    SELECT id, datetime, route, "routeType", km, m, lat, lng, level, deaths, injured,
+           vehicles, "roadCondition", atgt, cause, office, narrative, "createdAt",
+           mgmt, project, company, src, period, "periodLabel", side, shape, dense,
+           night, "roadDamage", "vehicleDamage", police, assessment, province,
+           "sectionName", "infraCause"
+    FROM "Incident" ORDER BY datetime, id
+  `;
+  for (const row of rows) row.night ??= "";
+  return rows;
 }
 
 export async function addIncident(prisma, input) {
@@ -86,22 +96,13 @@ export async function saveIncidentList(prisma, action, input, source) {
   }
   await prisma.$transaction(async (transaction) => {
     if (action === "replaceAll") await transaction.incident.deleteMany();
-    let toCreate = incidents;
-    if (action === "bulk" && incidents.length) {
-      const existing = await transaction.incident.findMany({
-        where: { id: { in: incidents.map((incident) => incident.id) } },
-        select: { id: true },
-      });
-      const existingIds = new Set(existing.map((incident) => incident.id));
-      toCreate = incidents.filter((incident) => !existingIds.has(incident.id));
-    }
-    if (toCreate.length) {
-      await transaction.incident.createMany({ data: toCreate });
-    }
+    const { count } = incidents.length
+      ? await transaction.incident.createMany({ data: incidents, skipDuplicates: action === "bulk" })
+      : { count: 0 };
     if (source) {
       const { version } = await transaction.excelRevision.findUniqueOrThrow({ where: { id: 1 } });
       await transaction.excelImport.create({ data: {
-        ...source, revision: version, incidentCount: toCreate.length, collections: [],
+        ...source, revision: version, incidentCount: count, collections: [],
       } });
     }
   });

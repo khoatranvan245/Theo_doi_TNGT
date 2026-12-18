@@ -33,6 +33,16 @@ import { getSharedState, saveSharedState } from "../services/shared-state.servic
 
 const compress = promisify(gzip);
 
+async function sendData(request, response, data) {
+  response.vary("Accept-Encoding").type("json");
+  const json = JSON.stringify({ ok: true, data });
+  if (json.length >= 1024 && request.acceptsEncodings("gzip", "identity") === "gzip") {
+    const body = await compress(json, { level: 4 });
+    return response.set("Content-Encoding", "gzip").send(body);
+  }
+  return response.send(json);
+}
+
 export async function getAction(request, response) {
   const action = request.query.action ?? "incidents";
   if (action === "session") {
@@ -44,35 +54,36 @@ export async function getAction(request, response) {
   if (action === "users") {
     return response.json({ ok: true, data: await listUsers(prisma) });
   }
+  if (action === "bootstrap") {
+    const [incidents, shared, overview] = await Promise.all([
+      listIncidents(prisma),
+      getSharedState(prisma, request.authSession.user.role === "ADMIN"),
+      getExcelData(prisma, "overview"),
+    ]);
+    return sendData(request, response, { incidents, shared, overview });
+  }
   if (action === "sharedState") {
-    return response.json({ ok: true, data: await getSharedState(prisma, request.authSession.user.role === "ADMIN") });
+    return sendData(request, response, await getSharedState(prisma, request.authSession.user.role === "ADMIN"));
   }
   if (action === "incidents") {
-    return response.json({ ok: true, data: await listIncidents(prisma) });
+    return sendData(request, response, await listIncidents(prisma));
   }
   if (action === "blackspots") {
-    const incidents = (await prisma.incident.findMany()).map((incident) => ({
-      ...incident,
-      night: incident.night ?? "",
-    }));
-    return response.json({ ok: true, data: classifyBlackspots(incidents) });
+    const incidents = await prisma.incident.findMany({
+      where: { infraCause: { not: "no" } },
+      select: {
+        id: true, route: true, office: true, datetime: true, km: true, m: true,
+        injured: true, deaths: true, infraCause: true, atgt: true, roadCondition: true,
+      },
+    });
+    return sendData(request, response, classifyBlackspots(incidents));
   }
   if (action === "excelHistory") {
     const data = await prisma.excelImport.findMany({ orderBy: { id: "desc" }, take: 100 });
     return response.json({ ok: true, data });
   }
   if (action === "excelData") {
-    const { scope } = request.query;
-    const payload = { ok: true, data: await getExcelData(prisma, scope) };
-    if (scope !== "sheets") return response.json(payload);
-    response.vary("Accept-Encoding");
-    const json = JSON.stringify(payload);
-    response.type("json");
-    if (json.length >= 1024 && request.acceptsEncodings("gzip", "identity") === "gzip") {
-      const body = await compress(json, { level: 4 });
-      return response.set("Content-Encoding", "gzip").send(body);
-    }
-    return response.send(json);
+    return sendData(request, response, await getExcelData(prisma, request.query.scope));
   }
   return response.status(400).json({ ok: false, error: "Action không hợp lệ" });
 }
