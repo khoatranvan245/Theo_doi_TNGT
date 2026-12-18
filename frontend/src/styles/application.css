@@ -66,6 +66,27 @@
         background: #f1f5f9;
       }
 
+      .row-actions > button {
+        min-width: 34px;
+        min-height: 32px;
+        border-radius: 4px;
+      }
+
+      .row-actions > button + button {
+        margin-inline-start: 4px;
+      }
+
+      .row-actions > button:hover {
+        background: #e2e8f0;
+      }
+
+      @media (pointer: coarse) {
+        .row-actions > button {
+          min-width: 44px;
+          min-height: 44px;
+        }
+      }
+
       .scroll {
         overflow: auto;
         max-height: 520px;

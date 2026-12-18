@@ -191,7 +191,7 @@ function RouteSheet({ sheet, si }) {
                 <tr key={i}>
                   <td>{i + 1}</td>
                   <td
-                    className="whitespace-nowrap"
+                    className="row-actions whitespace-nowrap"
                     style={{
                       position: "sticky",
                       left: "0",

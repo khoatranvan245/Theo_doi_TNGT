@@ -134,7 +134,7 @@ export function IncidentRows() {
                 <td style={{ minWidth: "260px", maxWidth: "360px" }}>
                   <Narrative text={narrative} />
                 </td>
-                <td className="whitespace-nowrap">
+                <td className="row-actions whitespace-nowrap">
                   {IS_ADMIN && (
                     <>
                       <button
