@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/:tab(dash|map|entry|list|black|compare|alert|routes|monthly|report|settings)",
+      "destination": "/index.html"
+    }
+  ]
+}

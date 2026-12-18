@@ -1,28 +1,55 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test,{after} from "node:test";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
-const source = await readFile(new URL("../public/scripts/runtime.js", import.meta.url), "utf8");
-function section(start, end) {
+import {createServer} from "vite";
+import {createElement} from "react";
+import {renderToStaticMarkup} from "react-dom/server";
+import {fileURLToPath} from "node:url";
+const server=await createServer({root:fileURLToPath(new URL("../",import.meta.url)),configFile:false,server:{middlewareMode:true,ws:false,hmr:false,watch:null},optimizeDeps:{noDiscovery:true}});
+after(()=>server.close());
+const load=file=>server.ssrLoadModule("/src/"+file);
+const render=(Component,props)=>renderToStaticMarkup(createElement(Component,props));
+const {feedback,importReviewView,routeFixFormView,notifyUser}=await load("runtime/core/feedback.js");
+const {ImportReviewRows}=await load("components/excel/ImportReviewRows.jsx");
+const {IncidentImportResult}=await load("components/excel/IncidentImportResult.jsx");
+const {RouteSheets}=await load("components/routes/RouteTables.jsx");
+const {RouteRowForm}=await load("components/routes/RouteRowForm.jsx");
+const {RouteFixForm}=await load("components/routes/RouteFixForm.jsx");
+const state=await load("runtime/core/state.js");
+// Isolate workbook UI flows with the same mocked dialogs and persistence as the browser.
+const sources = new Map();
+for (const name of [
+  "core/format", "routes/lookup", "routes/editor", "routes/table", "routes/fixes",
+  "excel/workbook", "excel/coordinates", "excel/importIncidents", "excel/incidentParser",
+  "excel/importSession", "excel/mergeSheets", "events",
+]) {
+  sources.set(name, await readFile(new URL(`../src/runtime/${name}.js`, import.meta.url), "utf8"));
+}
+function section(name, start, end = "export {") {
+  const source = sources.get(name);
   const a = source.indexOf(start), b = source.indexOf(end, a);
-  assert.ok(a >= 0 && b > a);
+  assert.ok(a >= 0 && b > a, name + ": " + start);
   return source.slice(a, b);
 }
 const runtime = [
-  section("function visibleSheetRows(", "const rk = (s)"),
-  section("const $ = (id)", "function toast("),
-  section("const renameRoute =", "const routeOf ="),
-  section("const rk = (s)", "function editImportError("),
-  section("const isJunkRoute =", "let RFIX"),
-  section("function excelImportSnapshot()", "async function processExcelImport("),
+  section("excel/workbook", "function visibleSheetRows(", "async function downloadTemplate()"),
+  section("core/format", "const $ = (id)", "function toast("),
+  section("core/format", "const rk = (s)", "const cs ="),
+  section("routes/lookup", "const renameRoute =", "const routeOf ="),
+  section("routes/lookup", "const isJunkRoute =", "const projName"),
+  section("excel/coordinates", "function parseKmCell(", "const kmCellVal"),
+  section("excel/incidentParser", "function buildRouteIndex("),
+  section("excel/importIncidents", "let __unmatched", "function editImportError("),
+  section("excel/importSession", "function excelImportSnapshot()", "async function processExcelImport("),
 ].join("\n");
 
 function setup(values, action = "apply") {
   class ReviewDialog extends EventTarget {
     attempts = [];
     showModal() {
-      this.attempts.push(elements.importRoutesRows.innerHTML);
+      this.attempts.push(render(ImportReviewRows));
       const choice = Array.isArray(action) ? action.shift() : action;
       const event = new Event(choice === "escape" ? "cancel" : "submit", { cancelable: true });
       event.submitter = { value: choice };
@@ -38,7 +65,7 @@ function setup(values, action = "apply") {
           value: selector.includes("office") ? value.office || "" : value.route ?? value,
         }),
       })),
-      replaceChildren() { this.innerHTML = ""; },
+
     },
     importRoutesDialog: new ReviewDialog(),
   };
@@ -57,7 +84,7 @@ function setup(values, action = "apply") {
     incKey: i => [i.datetime, i.route, i.km, i.m].join("|"),
     mergeIncidents: added => ({ added, dup: 0, conflicts: [] }),
     saveInc() {}, applyCompanies() {}, populateFilters() {}, renderAll() {},
-    conflictHtml: () => "", toast() {},
+    feedback,notifyUser,importReviewView,routeFixFormView,toast() {},
   });
   vm.runInContext(runtime, context);
   return { elements, S, context, run: context.importIncidentsFile };
@@ -79,7 +106,7 @@ test("Excel import respects hidden columns relative to the worksheet range", asy
       utils: { sheet_to_json: ws => ws.rows, decode_range: () => ({ s: { c: 2 } }) },
     },
   });
-  vm.runInContext(section("async function readWorkbookFile(", "const rk = (s)"), context);
+  vm.runInContext(section("excel/workbook", "async function readWorkbookFile(", "async function downloadTemplate()"), context);
   const ws = await context.readWorkbookFile({ name: "test.xlsx", arrayBuffer: async () => [] });
   assert.deepEqual(context.visibleSheetRows(ws), [["Tên", "Km"], ["", ""], ["QL.1", 0]]);
   ws["!cols"].forEach(c => { c.hidden = false; });
@@ -98,39 +125,36 @@ test("route import skips hidden sheets, blank rows and VP1 column numbers after 
     S: { routeSheets: [], routeMap: {} }, findMergeTarget: () => null,
     mk: s => s.name, completeMap() {},
   });
-  vm.runInContext(section("function visibleSheetRows(", "const rk = (s)") +
-    section("const sheets = wb.SheetNames", "if (!sheets.length)") +
-    section("function cleanRouteRows(sheet)", "function downloadTemplate()") +
+  vm.runInContext(section("excel/workbook", "function visibleSheetRows(", "async function downloadTemplate()") +
+    section("events", "const sheets = wb.SheetNames", "if (!sheets.length)") +
+    section("excel/mergeSheets", "function cleanRouteRows(sheet)") +
     "for (const sheet of sheets) mergeRouteSheet({ ...sheet, headerRow: 3 });", context);
   assert.equal(context.S.routeSheets.length, 1);
   assert.deepEqual(context.S.routeSheets[0].aoa, [...prefix, ...data]);
 });
 const row = name => ["2026-11-07 14:30", name, 10];
 
-test("route table and editor hide VP1 IDs and keep original mapping indices", () => {
+test("route table and editor hide VP1 IDs and keep original mapping indices", async () => {
   const sheet = { headerRow: 1, aoa: [
     ["parentid", "vidagis_id", "long_route_name"],
     ["parentid", " VIDAGIS_ID ", "Tên tuyến"],
     ["internal-a", "internal-b", "QL.1"],
   ] };
-  const elements = { routeSheets: {}, routeRowBody: {}, routeRowModal: { classList: { add() {} } } };
-  const context = vm.createContext({
-    S: { routeSheets: [sheet], routeMap: { vp1: { name: "2" } } },
-    $: id => elements[id], renderRouteNames() {}, mk: () => "vp1", routePage: {},
-    RR_LABEL: { name: "Tuyến" }, regEntryFromRow: () => null, norm: String, esc: String,
-  });
-  vm.runInContext(section("function visibleRouteColumns(", "function closeRouteRow()") +
-    section("function renderRoutes()", "function mgFromDesc("), context);
-  context.renderRoutes();
-  const html = elements.routeSheets.innerHTML;
+
+ const {renderRoutes}=await load("runtime/routes/table.js");
+ const {editRouteRow}=await load("runtime/routes/editor.js");
+ const {mk}=await load("runtime/routes/lookup.js");
+ Object.assign(state.S,{routeReg:[],incidents:[],routeSheets:[sheet],routeMap:{[mk(sheet)]:{name:"2"}}});
+ renderRoutes();
+ const html=render(RouteSheets);
   assert.doesNotMatch(html, /parentid|vidagis_id|internal-/i);
   assert.match(html, /× 1 cột/);
-  assert.match(html, /value="2" selected>Tên tuyến/);
+  assert.match(html, /value="2" selected="">Tên tuyến/);
   assert.match(html, /<td>QL\.1<\/td>/);
   for (const index of [2, -1]) {
-    context.editRouteRow(0, index);
-    assert.doesNotMatch(elements.routeRowBody.innerHTML, /parentid|vidagis_id|internal-|rr_[01]/i);
-    assert.match(elements.routeRowBody.innerHTML, /id="rr_2"/);
+    editRouteRow(0,index);
+    assert.doesNotMatch(render(RouteRowForm), /parentid|vidagis_id|internal-|rr_[01]/i);
+    assert.match(render(RouteRowForm), /id="rr_2"/);
   }
   assert.deepEqual(sheet.aoa[2], ["internal-a", "internal-b", "QL.1"]);
 });
@@ -143,18 +167,18 @@ test("route fix shows full segment names in suggestions and remaining options", 
     { route, label: route + " (Đoạn A & B)" },
     { route: "QL.24", label: " " },
   ];
-  elements.routeFixBody = {};
-  elements.routeFixModal = { classList: { add() {} } };
+  state.S.routeReg=S.routeReg;
+
   Object.assign(context, {
     MG_B: "BOT",
     routeIssues: () => [{ route: "Hồ Chí Minh", n: 1, type: "name" }],
     routeSuggest: () => [{ reg: S.routeReg[0] }],
     RFIX: {},
   });
-  vm.runInContext(section("const rfLabel =", "function closeRouteFix()"), context);
+  vm.runInContext(section("routes/fixes", "function openRouteFix()", "function closeRouteFix()"), context);
   context.openRouteFix();
-  const html = elements.routeFixBody.innerHTML;
-  assert.ok(html.includes(`value="0" selected>${route} (TT. Pleiku) [III.1] (Km 0–10)</option>`));
+  const html = render(RouteFixForm);
+  assert.ok(html.includes(`value="0" selected="">${route} (TT. Pleiku) [III.1] (Km 0–10)</option>`));
   assert.ok(html.includes(`value="1">${route} (Đoạn A &amp; B)</option>`));
   assert.ok(html.includes('value="2">QL.24</option>'));
 });
@@ -259,7 +283,7 @@ test("missing offices prompt even for known routes and are applied before mergin
   assert.equal(html.match(/data-field="office"/g).length, 3);
   assert.match(html, /Giữ QL.1/);
   assert.deepEqual(Array.from(result.mr.added, i => i.office), ["III.3", "III.2", "III.2", "III.4"]);
-  assert.doesNotMatch(elements.impIncLog.innerHTML, /chưa xác định được Văn phòng/);
+  assert.doesNotMatch(render(IncidentImportResult,{data:feedback.impIncMsg.getSnapshot().incidents}), /chưa xác định được Văn phòng/);
 });
 
 test("narrative route with missing office can be reviewed repeatedly after cancel", async () => {

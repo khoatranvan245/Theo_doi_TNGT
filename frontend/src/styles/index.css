@@ -1,0 +1,229 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Keep role restrictions effective on controls styled with flex or grid. */
+[hidden] {
+  display: none !important;
+}
+
+:root {
+  font-family: "Segoe UI", Roboto, Arial, sans-serif;
+  color: #1e293b;
+  background: #f1f5f9;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+}
+
+.application-error {
+  position: fixed;
+  z-index: 10000;
+  right: 1rem;
+  bottom: 1rem;
+  max-width: min(36rem, calc(100vw - 2rem));
+  padding: 0.75rem 1rem;
+  border: 1px solid #fecaca;
+  border-radius: 0.5rem;
+  background: #fef2f2;
+  color: #991b1b;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 15%);
+}
+
+.application-loading {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1900;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  margin: 0 !important;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.625rem;
+  background: white;
+  color: #475569;
+  font-size: 0.875rem;
+  box-shadow: 0 2px 6px rgb(15 23 42 / 8%);
+  pointer-events: none;
+}
+
+.application-loading .loading-spinner {
+  width: 1rem;
+  height: 1rem;
+  border-width: 2px;
+}
+
+/* Skip the flash on fast tab changes without delaying navigation. */
+.loading-delayed {
+  animation: reveal-loading 100ms ease-out 150ms backwards;
+}
+
+@keyframes reveal-loading {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+#importRoutesDialog {
+  margin: auto;
+  width: min(68rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  border: 0;
+  border-radius: 1rem;
+  background: white;
+  color: #1e293b;
+}
+
+#importRoutesDialog form {
+  display: flex;
+  flex-direction: column;
+  max-height: 80dvh;
+  gap: 0.75rem;
+}
+
+#importRoutesDialog .inp {
+  min-width: 14rem;
+  max-width: 22rem;
+}
+
+#importRoutesDialog th {
+  position: sticky;
+  top: 0;
+}
+
+#excelLoading {
+  margin: auto;
+  width: min(23rem, calc(100vw - 2rem));
+  padding: 1.5rem;
+  border: 0;
+  border-radius: 1rem;
+  text-align: center;
+  color: #1e3a8a;
+  background: white;
+  box-shadow: 0 16px 48px rgb(15 23 42 / 20%);
+}
+
+#excelLoading::backdrop {
+  background: rgb(15 23 42 / 55%);
+}
+
+#excelLoading p {
+  margin: 0.5rem 0 0;
+  color: #475569;
+  font-size: 0.875rem;
+}
+
+#excelLoading .loading-spinner {
+  margin: 0 auto 1rem;
+}
+
+.loading-spinner {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 4px solid #dbeafe;
+  border-top-color: #2563eb;
+  border-radius: 50%;
+  animation: loading-spin 0.8s linear infinite;
+}
+
+@keyframes loading-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-spinner { animation: none; }
+  .loading-delayed { animation-duration: 0s; }
+}
+
+.auth-page {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 1.5rem;
+  background: #f1f5f9;
+}
+
+.auth-card {
+  display: grid;
+  width: min(100%, 26rem);
+  gap: 1rem;
+  padding: 2rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 10%);
+}
+
+.auth-card h1 {
+  margin: 0;
+  color: #1e3a8a;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.auth-card p {
+  margin: 0;
+  color: #475569;
+}
+
+.auth-card label {
+  display: grid;
+  gap: 0.35rem;
+  color: #334155;
+  font-weight: 600;
+}
+
+.auth-card input {
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.4rem;
+  font: inherit;
+}
+
+.auth-card button,
+.auth-toolbar button {
+  padding: 0.55rem 0.85rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: #1e3a8a;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auth-card button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.auth-error {
+  color: #b91c1c !important;
+}
+
+.auth-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  padding: 0.4rem 1rem;
+  background: #dbeafe;
+  color: #1e3a8a;
+  font-size: 0.85rem;
+}

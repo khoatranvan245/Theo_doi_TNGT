@@ -1,11 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createExcelStore } from "../src/excelStore.js";
+import { createExcelStore } from "../src/runtime/excel/excelStore.js";
 
 const overview = {
   version: 3, companies: [], routeReg: [{ route: "QL.1" }],
   periods: [{ start: "2026-01-01", label: "Tháng 1" }], routeNames: ["QL.1"],
 };
+
+test("bootstrap provides a versioned overview without a second request", async () => {
+  const state = {};
+  const store = createExcelStore(state, () => assert.fail("unexpected read"), () => assert.fail("unexpected write"));
+  await store.load("overview", structuredClone(overview));
+  await store.load("overview");
+  assert.deepEqual(state.routeReg, overview.routeReg);
+  assert.deepEqual(store.routeNames(), overview.routeNames);
+  assert.equal(store.has("sheets"), false);
+  await store.save();
+});
 
 test("overview never posts partial reports or unloaded sheets; an edit sends one collection", async () => {
   const calls = [], writes = [], state = {};
