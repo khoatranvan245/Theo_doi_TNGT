@@ -51,7 +51,7 @@ export default function App() {
   }, [sessionCheck]);
 
   if (auth.status === "checking") {
-    return <LoadingStatus>Đang kiểm tra phiên đăng nhập…</LoadingStatus>;
+    return <LoadingStatus />;
   }
   if (auth.status === "error") {
     return (
@@ -70,7 +70,7 @@ export default function App() {
     return <LoginPage onLogin={(user) => setAuth({ status: "ready", user, error: "" })} />;
 
   return (
-    <Suspense fallback={<LoadingStatus>Đang tải ứng dụng…</LoadingStatus>}>
+    <Suspense fallback={<LoadingStatus />}>
       <AppLayout user={auth.user} />
     </Suspense>
   );
