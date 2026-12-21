@@ -3,6 +3,7 @@ import { ROUTES, findRoute } from "./routes/geometry.js";
 import { importedLines } from "./excel/coordinates.js";
 import { BD_LABEL } from "./core/constants.js";
 import { F, currentSpots, filtered } from "./analytics/filters.js";
+import { showInc } from "./incidents/details.js";
 
 /* ============ BẢN ĐỒ ============ */
 let mapObj,
@@ -42,6 +43,35 @@ function initMap() {
 const gm = (la, lo) => `https://www.google.com/maps?q=${la},${lo}`;
 const sv = (la, lo) =>
   `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${la},${lo}`;
+
+function incidentPopup(i, type, color) {
+  const popup = document.createElement("div");
+  function add(tag, text, className = "") {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    element.className = className;
+    popup.append(element);
+    return element;
+  }
+  add("b", `${i.route} ${fmtKm(i.km, i.m)}`);
+  if (type) add("span", type, "badge ml-1").style.background = color;
+  add("div", "Thời gian: " + fmtDT(i.datetime));
+  add("div", "Mức độ: " + (i.level || "—"));
+  add("b", `Chết ${i.deaths} – Bị thương ${i.injured}`);
+  add("div", "Phương tiện: " + (i.vehicles || "—"));
+  add("div", "Văn phòng: " + (i.office || "—"));
+  const maps = add("a", "Mở Google Maps");
+  maps.href = gm(i.lat, i.lng);
+  popup.append(" · ");
+  const street = add("a", "Street View");
+  street.href = sv(i.lat, i.lng);
+  maps.target = street.target = "_blank";
+  const details = add("button", "Xem chi tiết vụ", "btn mt-2 w-full");
+  details.type = "button";
+  details.setAttribute("aria-haspopup", "dialog");
+  details.addEventListener("click", () => showInc(i.id));
+  return popup;
+}
 
 function renderMap() {
   if (!mapObj) initMap();
@@ -108,9 +138,7 @@ function renderMap() {
       fillOpacity: 0.95,
     })
       .addTo(layers.inc)
-      .bindPopup(
-        `<b>${esc(i.route)} ${fmtKm(i.km, i.m)}</b> ${t ? `<span class="badge" style="background:${color}">${t}</span>` : ""}<br>Thời gian: ${fmtDT(i.datetime)}<br>Mức độ: ${esc(i.level)}<br><b>Chết ${i.deaths} – Bị thương ${i.injured}</b><br>Phương tiện: ${esc(i.vehicles)}<br>Văn phòng: ${esc(i.office)}<br><a target="_blank" href="${gm(i.lat, i.lng)}">Mở Google Maps</a> · <a target="_blank" href="${sv(i.lat, i.lng)}">Street View</a>`,
-      );
+      .bindPopup(() => incidentPopup(i, t, color));
     pts.push([i.lat, i.lng]);
   });
   if (pts.length)

@@ -51,8 +51,8 @@ export default function MapPage() {
         <p className="text-xs text-slate-500 mt-2">
           Lớp nền: OpenStreetMap, Google Maps (đường / vệ tinh / địa hình) – chọn ở góc phải bản đồ.
           Tuyến sơ họa dựng sẵn mang tính tham khảo; số liệu tuyến chính xác lấy từ file Excel ở tab
-          “Tuyến đường (Excel)”. Click marker để xem lý trình, thời gian, số nạn nhân và mở Google
-          Maps / Street View.
+          “Tuyến đường (Excel)”. Bấm vào điểm tai nạn rồi chọn “Xem chi tiết vụ” để mở hồ sơ,
+          hoặc chọn Google Maps hay Street View để xem vị trí.
         </p>
       </div>
     </section>

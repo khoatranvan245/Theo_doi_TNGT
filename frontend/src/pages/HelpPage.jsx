@@ -23,7 +23,7 @@ function instructions(role) {
         ["Tìm vị trí",
           "Chọn tuyến và khoảng thời gian ở bộ lọc chung. Bật “Hiện tuyến đường” rồi phóng to đoạn cần xem.",
           "Đọc chú giải để phân biệt điểm hay xảy ra TNGT, điểm tiềm ẩn và vụ thông thường. Với tuyến từ Excel, đường màu cam là đoạn BOT, đường xanh lục là đoạn quản lý trực tiếp.",
-          "Bấm vào điểm đánh dấu và đối chiếu lý trình, ngày giờ, số nạn nhân với vụ cần tìm.",
+          "Bấm vào điểm đánh dấu để đối chiếu lý trình và ngày giờ. Chọn “Xem chi tiết vụ” để đọc hồ sơ, sau đó bấm “Đóng” để trở lại bản đồ.",
         ],
         ["Xem khu vực xung quanh",
           "Dùng nút chọn lớp nền ở góc phải bản đồ để chuyển sang ảnh vệ tinh hoặc địa hình.",
