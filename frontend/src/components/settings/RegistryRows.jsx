@@ -5,7 +5,6 @@ import {
   setReg,
   delReg,
   openRegEdit,
-  dupReg,
   nv,
 } from "../../runtime/routes/registry.js";
 
@@ -52,7 +51,7 @@ export function RegistryRows() {
           <th>Km đến</th>
           <th>Dài (km)</th>
           <th>Tên đoạn</th>
-          <th></th>
+          <th>Thao tác</th>
         </tr>
         {rows.length ? (
           rows.map(({ index: i, record: r }) => {
@@ -140,17 +139,14 @@ export function RegistryRows() {
                     ""
                   )}
                 </td>
-                <td className="whitespace-nowrap">
+                <td className="row-actions whitespace-nowrap">
                   <button
                     className="text-blue-700 underline font-semibold"
                     onClick={() => openRegEdit(i)}
                   >
                     Sửa
                   </button>
-                  <button className="text-slate-600 underline" onClick={() => dupReg(i)}>
-                    Nhân bản
-                  </button>
-                  <button className="text-red-700 underline" onClick={() => delReg(i)}>
+                  <button className="text-red-700 underline font-semibold" onClick={() => delReg(i)}>
                     Xóa
                   </button>
                 </td>

@@ -157,19 +157,6 @@ function addReg() {
   openRegEdit(-1);
 }
 
-function dupReg(i) {
-  const r = Object.assign({}, S.routeReg[i]);
-  r.segmentId = newSegmentId();
-  delete r.edited;
-  delete r.origKey;
-  r.src = "";
-  r.label = (r.label || "") + " (bản sao)";
-  S.routeReg.push(r);
-  saveReg();
-  renderReg();
-  openRegEdit(S.routeReg.length - 1);
-}
-
 function delReg(i) {
   const r = S.routeReg[i];
   if (
@@ -329,7 +316,6 @@ export {
   clearReg,
   closeRegEdit,
   delReg,
-  dupReg,
   exportReg,
   nv,
   openRegEdit,
