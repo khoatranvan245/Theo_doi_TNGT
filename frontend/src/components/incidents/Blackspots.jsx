@@ -5,6 +5,7 @@ import { suggestions } from "../../runtime/analytics/alerts.js";
 import { mgBadgeCls } from "../../runtime/analytics/groups.js";
 import { AlertBadge, Management } from "../IncidentBadges.jsx";
 import { IS_ADMIN } from "../../runtime/core/access.js";
+import { showInc } from "../../runtime/incidents/details.js";
 import {
   spotCriteriaView,
   spotSummaryView,
@@ -145,11 +146,12 @@ export function SpotRows() {
                       <th>Chết</th>
                       <th>Thương</th>
                       <th>Nguyên nhân do hạ tầng?</th>
+                      <th>Thao tác</th>
                     </tr>
                     {x.items
                       .slice()
                       .sort((a, b) => a.datetime.localeCompare(b.datetime))
-                      .map((v, index) => (
+                      .map((v) => (
                         <tr key={v.id}>
                           <td>{fmtDT(v.datetime)}</td>
                           <td>{fmtKm(v.km, v.m)}</td>
@@ -157,6 +159,16 @@ export function SpotRows() {
                           <td>{v.injured}</td>
                           <td>
                             <InfrastructureField incident={v} />
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="whitespace-nowrap font-semibold text-blue-700 underline"
+                              aria-label={`Chi tiết vụ ${fmtDT(v.datetime)} tại ${fmtKm(v.km, v.m)}`}
+                              onClick={() => showInc(v.id)}
+                            >
+                              Chi tiết
+                            </button>
                           </td>
                         </tr>
                       ))}

@@ -100,6 +100,25 @@ test("forms preserve initial selections and unique ids across mounted pages", as
   }
 });
 
+test("each incident in a blackspot review has a details button", async () => {
+  const { spotRowsView } = await server.ssrLoadModule("/src/runtime/incidents/blackspots.js");
+  const items = [2, 1].map(id => ({
+    id, route: "QL.1", km: 10, m: id * 100, datetime: `2026-11-0${id}T08:00`,
+    deaths: 0, injured: 1,
+  }));
+  const previous = spotRowsView.getSnapshot();
+  try {
+    spotRowsView.publish({ b: [{route: "QL.1", kmFrom: 10, kmTo: 11, items, rules: []}] });
+    const html = await renderPage("black");
+    const labels = Array.from(html.matchAll(/aria-label="Chi tiết vụ ([^"]+)"/g), m => m[1]);
+    assert.equal(labels.length, 2);
+    assert.match(labels[0], /10\+100/);
+    assert.match(labels[1], /10\+200/);
+  } finally {
+    spotRowsView.publish(previous);
+  }
+});
+
 test("route data page does not show deprecated actions", async () => {
   const markup = await renderPage("routes");
 

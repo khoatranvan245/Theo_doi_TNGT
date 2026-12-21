@@ -74,7 +74,7 @@ function instructions(role) {
           "Chọn tuyến, Văn phòng và nhóm quản lý. Xem thời gian quét và tiêu chí hiển thị trên trang.",
           admin && "Trong “Độ dài đoạn quét”, chọn 500 m hoặc 1.000 m. Kiểm tra lại ranh giới các đoạn sau khi đổi độ dài.",
           "Tìm đoạn theo lý trình đầu và cuối, rồi đọc cột “Điều kiện đạt”. Phân biệt “Vụ có người chết” với “Chết”. Một vụ có hai người chết được tính là một vụ ở cột đầu và hai người ở cột sau.",
-          "Mở phần “Rà soát từng vụ” để đối chiếu thời gian, lý trình, số nạn nhân và thông tin nguyên nhân do hạ tầng.",
+          "Mở phần “Rà soát từng vụ” và bấm “Chi tiết” ở dòng cần xem để đối chiếu diễn biến, lý trình, số nạn nhân và nguyên nhân do hạ tầng.",
         ],
         ["Theo dõi và xuất hồ sơ",
           admin && "Bấm “Xử lý / hồ sơ” ở dòng cần cập nhật, chọn trạng thái xử lý, điền thông tin liên quan rồi bấm “Lưu”.",
