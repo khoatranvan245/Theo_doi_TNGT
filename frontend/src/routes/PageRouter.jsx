@@ -14,6 +14,7 @@ export const loaders = {
   "tab-monthly": () => import("../pages/MonthlyReportPage.jsx"),
   "tab-report": () => import("../pages/ReportsPage.jsx"),
   "tab-settings": () => import("../pages/SettingsPage.jsx"),
+  "tab-help": () => import("../pages/HelpPage.jsx"),
 };
 
 // Keep visited DOM intact so background tabs retain drafts, pagination and the Leaflet map.

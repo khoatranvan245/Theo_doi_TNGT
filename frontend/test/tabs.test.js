@@ -54,6 +54,28 @@ test("each menu item loads a JSX page with its own section", async () => {
   }
 });
 
+test("help covers exactly the functions available to each role", async () => {
+  for (const role of ["ADMIN", "EMPLOYEE", "GUEST"]) {
+    const html = await renderPage("help", role);
+    const tabs = visibleTabs(role).filter(([id]) => id !== "help");
+    const guides = [...html.matchAll(/<details>(.*?)<\/details>/gs)];
+    assert.equal(guides.length, tabs.length);
+    for (const [, guide] of guides) {
+      assert.match(guide, /Mục đích.*<\/summary>/s);
+      assert.match(guide, /<ol[^>]*>.*<li>.+<\/li>.*<\/ol>/s);
+      assert.match(guide, /Lưu ý/);
+    }
+    assert.equal(html.includes("Xử lý / hồ sơ"), role === "ADMIN");
+    assert.equal(html.includes("Nhập báo cáo của Văn phòng"), role === "ADMIN");
+    assert.deepEqual(
+      [...html.matchAll(/<button[^>]*>Mở ([^<]+)<\/button>/g)].map((match) => match[1]),
+      tabs.map(([, label]) => label),
+    );
+    assert.equal(html.includes("Độ dài đoạn quét"), role === "ADMIN");
+    assert.equal(html.includes("Nhân viên chỉ thêm"), role === "EMPLOYEE");
+  }
+});
+
 test("JSX file controls follow user permissions", async () => {
   assert.match(await renderPage("entry"), /id="impIncPolicyLabel"/);
   const employee = await renderPage("entry", "EMPLOYEE");

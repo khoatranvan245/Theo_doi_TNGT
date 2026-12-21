@@ -17,6 +17,7 @@ const TABS = [
   ["monthly", "Báo cáo tháng"],
   ["report", "Báo cáo"],
   ["settings", "Cài đặt"],
+  ["help", "Hướng dẫn"],
 ];
 
 function visibleTabs(role) {
@@ -89,7 +90,7 @@ function activatePage(id, page) {
   if (active) $("tab-" + active.id).classList.remove("show");
   $("tab-" + id).classList.add("show");
   const filters = $("globalFilters");
-  filters.hidden = ["entry", "routes", "monthly", "settings"].includes(id);
+  filters.hidden = ["entry", "routes", "monthly", "settings", "help"].includes(id);
   filters.classList.toggle("compact", ["black", "compare", "alert"].includes(id));
   active = { id, page };
   page.render?.();

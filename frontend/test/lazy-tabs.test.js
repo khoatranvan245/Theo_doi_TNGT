@@ -74,9 +74,12 @@ test("pagination keeps absolute row numbers, clamps after deletion and resets on
 });
 
 test("paths, legacy links and direct access respect the same role rules as the menu", () => {
-  assert.equal(visibleTabs("ADMIN").length, 11);
-  assert.equal(visibleTabs("EMPLOYEE").length, 9);
-  assert.equal(visibleTabs("GUEST").length, 8);
+  assert.equal(visibleTabs("ADMIN").length, 12);
+  assert.equal(visibleTabs("EMPLOYEE").length, 10);
+  assert.equal(visibleTabs("GUEST").length, 9);
+  for (const role of ["ADMIN", "EMPLOYEE", "GUEST"]) {
+    assert.equal(resolveTab(role, "/help", ""), "help");
+  }
   assert.equal(resolveTab("ADMIN", "/", "#map"), "map");
   assert.equal(resolveTab("EMPLOYEE", "/entry/", ""), "entry");
   assert.equal(resolveTab("GUEST", "/entry", ""), "dash");
