@@ -207,6 +207,30 @@ test("cancel stops import and unassigned rows retain normal validation", async (
   assert.equal(result.errs[0].row, 3);
 });
 
+test("VP3 abbreviations use the registered name even with legacy incidents and aliases", async () => {
+  const { S, run, elements } = setup([]);
+  S.routeReg.push({ route: "Đường Hồ Chí Minh", office: "III.3" });
+  S.incidents.push({ route: "QL.Hồ Chí Minh" });
+  S.settings.routeAlias = { hcm: "QL.Hồ Chí Minh" };
+  const result = await run({
+    A: [header, row("ĐHCM")],
+    B: [["TT", "Tên đường", "Diễn biến"], ["I", "ĐHCM"],
+      [1, "HCM", "Vào lúc 14h30 ngày 07/11/2026 tại Km1428+500 xảy ra vụ tai nạn giao thông."]],
+  });
+  assert.equal(elements.importRoutesTitle.textContent, undefined);
+  assert.equal(result.mr.added.length, 2);
+  for (const incident of result.mr.added) assert.equal(incident.route, "Đường Hồ Chí Minh");
+});
+
+test("VP3 requests a route when HCM only occurs in historical data", async () => {
+  const { S, run, elements } = setup(["QL.24"]);
+  S.incidents.push({ route: "QL.Hồ Chí Minh" });
+  const result = await run({ B: [["TT", "Tên đường", "Diễn biến"], ["I", "ĐHCM"],
+    [1, "HCM", "Vào lúc 14h30 ngày 07/11/2026 tại Km1428+500 trên đường giao với QL1 xảy ra vụ tai nạn."]] });
+  assert.match(elements.importRoutesDialog.attempts[0], />HCM</);
+  assert.equal(result.mr.added[0].route, "QL.24");
+});
+
 test("default route codes are recognized without a registry", async () => {
   const { elements, S, run } = setup([]);
   S.routeReg = [];

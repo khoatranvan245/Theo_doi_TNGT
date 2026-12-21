@@ -8,13 +8,11 @@ import { suggestLevel } from "../incidents/kind.js";
 import { ROUTES, computeCoords } from "../routes/geometry.js";
 import { parseMonthlySheet } from "./monthlyParser.js";
 
-/** Danh sách tên tuyến đang có trong phần mềm (danh mục tuyến, file tuyến, vụ đã nhập) để QL1 / QL.1 / QL1A đều khớp về một tên chuẩn */
+/** Chỉ dùng tên trong danh mục và file tuyến, tránh học lại tên sai từ vụ cũ. */
 function buildRouteIndex() {
   const idx = new Map(),
     add = (n) => {
-      n = String(n || "")
-        .replace(/\s+/g, " ")
-        .trim();
+      n = renameRoute(String(n || "").replace(/\s+/g, " ").trim());
       if (!n || n.length > 60) return;
       const k = rk(n);
       if (k && !idx.has(k)) idx.set(k, n);
@@ -24,13 +22,27 @@ function buildRouteIndex() {
     add(r.route);
   });
   importedRouteNames().forEach(add);
-  S.incidents.forEach((i) => {
-    if (!i.demo) add(i.route);
-  });
   return idx;
 }
 
+function resolveHcm(text, idx) {
+  const key = rk(text);
+  const alias = (S.settings.routeAlias || {})[key];
+  return (
+    idx.get(rk(renameRoute(alias))) ||
+    idx.get(key) ||
+    idx.get("duonghochiminh") ||
+    idx.get("hochiminh") ||
+    idx.get("dhcm") ||
+    idx.get("hcm") ||
+    null
+  );
+}
+
+const isHcm = (text) => /^(?:d|duong|ql)?(?:hcm|hochiminh)$/.test(rk(text));
+
 function canonRoute(raw, idx) {
+  if (isHcm(raw)) return resolveHcm(raw, idx);
   let s = renameRoute(
     String(raw ?? "")
       .replace(/\s+/g, " ")
@@ -54,7 +66,7 @@ function canonRoute(raw, idx) {
     for (const c of ["ct" + ct[1], "ct0" + ct[1]]) if (idx.has(c)) return idx.get(c);
   }
   const al = (S.settings.routeAlias || {})[k];
-  if (al) return al;
+  if (al) return renameRoute(al);
   if (idx.has(k)) return idx.get(k);
   return s;
 }
@@ -335,16 +347,15 @@ function resolveRouteLoose(text, idx) {
   const n = norm(t);
   const q = n.match(/(?:^|[^a-z0-9])(?:ql|quoc lo)\s*\.?\s*(\d+)([a-z]?)(?![a-z0-9])/);
   if (q) return canonRoute("QL." + q[1] + q[2].toUpperCase(), idx);
+  if (isHcm(t)) return resolveHcm(t, idx);
   const al = (S.settings.routeAlias || {})[rk(t)];
-  if (al) return al;
+  if (al) return renameRoute(al);
   const k = rk(t);
   if (idx.has(k)) return idx.get(k);
   const find = (re) => {
     for (const v of idx.values()) if (re.test(norm(v))) return v;
     return null;
   };
-  if (/(^|[^a-z])hcm([^a-z]|$)|ho chi minh/.test(n))
-    return find(/ho chi minh/) || "Đường Hồ Chí Minh";
   if (/(^|[^a-z])tsd([^a-z]|$)|truong son dong/.test(n))
     return find(/truong son dong/) || "Đường Trường Sơn Đông";
   if (/cao toc|^ct[ .]?\d/.test(n)) {
@@ -467,21 +478,26 @@ function parseNarrativeSheet(aoa, sheetName, ctx) {
     // tuyến đường
     let route = null,
       rawRoute = "";
-    for (let i = 0; i < Math.min(cells.length, 6) && !route; i++) {
+    for (let i = 0; i < Math.min(cells.length, 6) && !rawRoute; i++) {
       if (i === si || cells[i].length > 45 || isJunkRoute(cells[i])) {
         continue;
       }
       const candidate = resolveRouteLoose(cells[i], idx);
-      if (candidate && !isJunkRoute(candidate)) {
+      // Giữ mã HCM chưa khớp để người dùng chọn, tránh lấy tuyến giao cắt trong diễn biến.
+      if (isHcm(cells[i]) || (candidate && !isJunkRoute(candidate))) {
         route = candidate;
         rawRoute = cells[i];
       }
     }
-    if (!route && ctxRoad) {
-      const candidate = resolveRouteLoose(ctxRoad, idx) || ctxRoad.replace(/[:;,.\s]+$/, "");
-      if (!isJunkRoute(candidate)) route = candidate;
+    if (!rawRoute && ctxRoad) {
+      route = resolveRouteLoose(ctxRoad, idx);
+      if (isHcm(ctxRoad)) rawRoute = ctxRoad;
+      else if (!route) {
+        const name = ctxRoad.replace(/[:;,.\s]+$/, "");
+        if (!isJunkRoute(name)) route = name;
+      }
     }
-    if (!route) {
+    if (!route && !rawRoute) {
       const routeText = `${story} ${all}`
           .normalize("NFKC")
           .replace(/[\u200B-\u200D\u2060\uFEFF]/g, ""),
