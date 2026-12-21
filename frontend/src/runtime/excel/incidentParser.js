@@ -3,7 +3,7 @@ import { $, cs, norm, pad, rk, uid } from "../core/format.js";
 import { S } from "../core/state.js";
 import { importedRouteNames } from "./coordinates.js";
 import { isExcluded, isJunkRoute, regLookup, renameRoute } from "../routes/lookup.js";
-import { FIELDS, LEVELS } from "../core/constants.js";
+import { FIELDS, LEVELS, normMg } from "../core/constants.js";
 import { suggestLevel } from "../incidents/kind.js";
 import { ROUTES, computeCoords } from "../routes/geometry.js";
 import { parseMonthlySheet } from "./monthlyParser.js";
@@ -505,6 +505,21 @@ function parseNarrativeSheet(aoa, sheetName, ctx) {
       route = q ? resolveRouteLoose(q[0], idx) : null;
     }
     if (route && isJunkRoute(route)) route = null;
+    // Chỉ suy từ diễn biến khi thiếu hẳn cột tương ứng.
+    const casualtyCount = (column, pattern) => {
+      if (column !== undefined) return toInt(row[column]);
+      const match = story.match(pattern);
+      return match ? numWord(match[1]) || 0 : 0;
+    };
+    const deaths = casualtyCount(
+        cols.deaths,
+        /(\d+|một|hai|ba|bốn|năm|sáu|bảy|tám|chín)\s*(?:người)?\s*(?:bị\s*)?(?:chết|tử vong)/i,
+      ),
+      injured = casualtyCount(
+        cols.injured,
+        /(\d+|một|hai|ba|bốn|năm|sáu|bảy|tám|chín)\s*(?:người)?\s*bị\s*thương/i,
+      );
+    const vehicles = vehFromText(story);
     const location = resolveImportLocation(
       ctx.reviewRoute,
       sheetName,
@@ -514,6 +529,9 @@ function parseNarrativeSheet(aoa, sheetName, ctx) {
       dt,
       kmv,
       sheetOffice,
+      "",
+      { narrative: story, location: loc === story ? "" : loc, deaths, injured,
+        vehicles, section: ctxRoad },
     );
     route = location.route;
     if (!route) {
@@ -529,20 +547,6 @@ function parseNarrativeSheet(aoa, sheetName, ctx) {
       });
       continue;
     }
-    // Chỉ suy từ diễn biến khi thiếu hẳn cột tương ứng.
-    const casualtyCount = (column, pattern) => {
-      if (column !== undefined) return toInt(row[column]);
-      const match = story.match(pattern);
-      return match ? numWord(match[1]) || 0 : 0;
-    };
-    const deaths = casualtyCount(
-        cols.deaths,
-        /(\d+|một|hai|ba|bốn|năm|sáu|bảy|tám|chín)\s*(?:người)?\s*(?:bị\s*)?(?:chết|tử vong)/i,
-      ),
-      injured = casualtyCount(
-        cols.injured,
-        /(\d+|một|hai|ba|bốn|năm|sáu|bảy|tám|chín)\s*(?:người)?\s*bị\s*thương/i,
-      );
     const office = location.office;
     if (!office) noOffice++;
     if (!dt.hasTime) noTime++;
@@ -566,13 +570,14 @@ function parseNarrativeSheet(aoa, sheetName, ctx) {
       level: suggestLevel(deaths, injured),
       deaths,
       injured,
-      vehicles: vehFromText(story),
+      vehicles,
       roadCondition: "",
       atgt: "",
       cause: "",
       office,
       mgmt: "",
       project: "",
+      ...location.fields,
       infraCause: "",
       narrative: cs(story),
       _row: r0 + r + 1,
@@ -629,6 +634,7 @@ function resolveImportLocation(
   kmv,
   explicitOffice,
   fallback = "",
+  details,
 ) {
   const assignment = review?.assignments?.get(sheet)?.get(row);
   const route = assignment?.route || detected;
@@ -637,8 +643,14 @@ function resolveImportLocation(
     explicitOffice ||
     (route && regLookup(route, null, kmv.km + kmv.m / 1000)?.office) ||
     fallback;
-  review?.detect?.(sheet, row, route, raw, dt, kmv, office);
-  return { route, office };
+  review?.detect?.(sheet, row, route, raw, dt, kmv, office, details);
+  return { route, office, fields: assignment?.fields };
+}
+
+function reviewMonthlyRoutes(sheets, office, review) {
+  for (const sh of sheets) {
+    parseMonthlySheet(sh.aoa, sh.name, office, review, sh.r0);
+  }
 }
 
 function createRouteReview() {
@@ -660,10 +672,19 @@ function createRouteReview() {
     names,
     rows,
     known,
-    detect(sheet, row, route, raw, dt, kmv, office) {
+    detect(sheet, row, route, raw, dt, kmv, office, details) {
       const recognized = !isJunkRoute(route) && known.has(rk(renameRoute(route)));
-      if (recognized && office) return;
+      const segment = recognized && S.routeReg.length
+        ? regLookup(route, office, kmv.km + kmv.m / 1000)
+        : null;
+      const reason = !recognized ? "Chưa khớp tên tuyến"
+        : S.routeReg.length && !segment ? "Chưa khớp đoạn theo lý trình"
+        : office && segment?.office && segment.office !== office ? "Khác Văn phòng quản lý"
+        : !office ? "Thiếu Văn phòng" : "";
+      if (!reason) return;
       rows.push({
+        reason,
+        details,
         sheet,
         row,
         raw,
@@ -683,7 +704,10 @@ async function chooseImportRoutes(rows, names) {
     body = $("importRoutesRows");
   $("importRoutesTitle").textContent =
     rows.length + " dòng Excel cần xác nhận tuyến hoặc Văn phòng QLĐB";
-  importReviewView.publish({ names, rows });
+  const segments = S.routeReg.filter((r) => !isJunkRoute(r.route) && !isExcluded(r.route))
+    .sort((a, b) => a.route.localeCompare(b.route, "vi", { numeric: true }) ||
+      (a.kmFrom || 0) - (b.kmFrom || 0));
+  importReviewView.publish({ names, rows, segments });
   // Finish this attempt before the browser dispatches its queued close event.
   const events = new AbortController();
   try {
@@ -698,13 +722,21 @@ async function chooseImportRoutes(rows, names) {
     });
     if (!apply) return null;
     const assignments = new Map();
-    body.querySelectorAll("tr").forEach((tr, index) => {
-      const route = tr.querySelector('[data-field="route"]').value.trim();
-      const office = tr.querySelector('[data-field="office"]')?.value || "";
+    body.querySelectorAll("tr[data-review-row]").forEach((tr, index) => {
+      const field = tr.querySelector('[data-field="route"]');
+      const segment = segments[field.selectedOptions?.[0]?.dataset.segment];
+      const route = segment ? renameRoute(segment.route) : field.value.trim();
+      const office = segment?.office || tr.querySelector('[data-field="office"]')?.value || "";
       if (!route && !office) return;
       const { sheet, row } = rows[index];
       if (!assignments.has(sheet)) assignments.set(sheet, new Map());
-      assignments.get(sheet).set(row, { route, office });
+      const fields = segment && {
+        mgmt: normMg(segment.mgmt) || "",
+        project: segment.project || "",
+        company: segment.company || "",
+        _assignedRoute: true,
+      };
+      assignments.get(sheet).set(row, { route, office, fields });
     });
     return assignments;
   } finally {
@@ -728,5 +760,6 @@ export {
   parseXlDate,
   parseXlTime,
   resolveImportLocation,
+  reviewMonthlyRoutes,
   toInt,
 };

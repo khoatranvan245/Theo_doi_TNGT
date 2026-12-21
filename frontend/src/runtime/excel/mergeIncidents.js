@@ -63,7 +63,9 @@ function fillBlank(o, n) {
 }
 /** Gộp danh sách vụ mới vào S.incidents: vụ chưa có → thêm; vụ trùng → giữ bản cũ (chỉ bổ sung ô trống) */
 function mergeIncidents(list) {
-  applyRouteFixRules(list);
+  // An explicit choice for this row takes precedence over a saved mapping.
+  applyRouteFixRules(list.filter((item) => !item._assignedRoute));
+  for (const item of list) delete item._assignedRoute;
   const idx = new Map();
   S.incidents.forEach((o) => {
     if (o.demo) return;

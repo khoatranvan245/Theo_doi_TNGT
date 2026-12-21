@@ -18,11 +18,11 @@ function setImportLog(log) {
   lastImportLog = log;
 }
 /** Nhập các sheet báo cáo tháng vào hệ thống: GỘP (thêm vụ mới, giữ bản cũ nếu trùng, bổ sung ô trống) */
-function importMonthlySheets(sheets, fileName, defOffice, silent) {
+function importMonthlySheets(sheets, fileName, defOffice, silent, assignments) {
   const log = [];
   let added = 0;
   sheets.forEach((sh) => {
-    const res = parseMonthlySheet(sh.aoa, sh.name, defOffice);
+    const res = parseMonthlySheet(sh.aoa, sh.name, defOffice, { assignments }, sh.r0);
     if (!res) {
       log.push({ sheet: sh.name, skip: true });
       return;
@@ -42,7 +42,7 @@ function importMonthlySheets(sheets, fileName, defOffice, silent) {
     mergeCompanies(res.office, res.companies);
     res.incidents.forEach((i) => {
       if (i.mgmt !== MG_B || !i.project) return;
-      const e = regLookup(i.route, res.office, kmVal(i));
+      const e = regLookup(i.route, i.office, kmVal(i));
       if (
         e &&
         normMg(e.mgmt) === MG_B &&

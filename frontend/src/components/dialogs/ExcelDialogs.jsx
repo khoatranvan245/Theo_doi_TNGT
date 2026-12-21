@@ -6,9 +6,9 @@ export default function ExcelDialogs() {
         <form method="dialog">
           <h2 id="importRoutesTitle" className="font-bold text-lg text-amber-800" />
           <p className="text-sm">
-            Kiểm tra tuyến và chọn Văn phòng QLĐB cho các dòng còn thiếu. Nếu để trống Văn phòng, hệ
-            thống sẽ tra lại theo tuyến và lý trình khi bạn tiếp tục. Dòng thiếu tên tuyến hợp lệ sẽ
-            chuyển vào danh sách lỗi.
+            Chọn đoạn trong Danh mục tuyến cho từng vụ chưa khớp. Hệ thống lấy Văn phòng và đơn vị
+            quản lý theo đoạn đã chọn, giữ nguyên lý trình. Nếu bỏ qua, hệ thống giữ kết quả nhận
+            dạng ban đầu. Dòng thiếu tên tuyến hợp lệ sẽ chuyển vào danh sách lỗi.
           </p>
           <div className="overflow-auto">
             <table className="t">
@@ -19,7 +19,7 @@ export default function ExcelDialogs() {
                   <th>Ngày giờ</th>
                   <th>Lý trình</th>
                   <th>Tuyến trong tệp</th>
-                  <th>Tuyến đúng</th>
+                  <th>Gán đoạn tuyến</th>
                   <th>Văn phòng QLĐB</th>
                 </tr>
               </thead>

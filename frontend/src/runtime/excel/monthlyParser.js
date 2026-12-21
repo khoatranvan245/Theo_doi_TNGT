@@ -109,7 +109,7 @@ function parseKmText(text) {
 }
 
 /** Đọc 1 sheet theo mẫu báo cáo TNGT tháng. Trả về null nếu không đúng mẫu. */
-function parseMonthlySheet(aoa, sheetName, defOffice) {
+function parseMonthlySheet(aoa, sheetName, defOffice, review, r0 = 0) {
   let hr = -1;
   for (let r = 0; r < Math.min(16, aoa.length); r++) {
     if (cs((aoa[r] || [])[0]) === "TT") {
@@ -238,6 +238,14 @@ function parseMonthlySheet(aoa, sheetName, defOffice) {
     });
     km = rr.km;
     m = rr.m;
+    const excelRow = r0 + r + 1;
+    const assignment = review?.assignments?.get(sheetName)?.get(excelRow);
+    const incidentOffice = assignment?.office || office;
+    if (assignment?.route) {
+      rr.route = assignment.route;
+      rr.warn = "";
+      rr.exact = true;
+    }
     const deaths = Math.round(cn(row[7])),
       injured = Math.round(cn(row[8]));
     const flags = [15, 16, 17, 18, 19].filter((i) => isX(row[i]));
@@ -296,7 +304,7 @@ function parseMonthlySheet(aoa, sheetName, defOffice) {
       id:
         "BC" +
         hash36(
-          [office, datetime, rr.route, km, m, deaths, injured, c].join(
+          [incidentOffice, datetime, rr.route, km, m, deaths, injured, c].join(
             "|",
           ),
         ),
@@ -314,11 +322,12 @@ function parseMonthlySheet(aoa, sheetName, defOffice) {
       roadCondition: "",
       atgt: "",
       cause,
-      office,
+      office: incidentOffice,
       narrative: cs(O) || cs(B0),
       mgmt,
       project: sec === "B" && comp ? comp.short : "",
       company: sec === "B" && comp ? comp.name : "",
+      ...assignment?.fields,
       side,
       shape: flags.map((i) => shapes[i - 15]).join(", "),
       dense: isX(row[20]) ? 1 : 0,
@@ -336,6 +345,13 @@ function parseMonthlySheet(aoa, sheetName, defOffice) {
       kmUnknown: kmx ? 0 : 1,
       createdAt: new Date().toISOString(),
     };
+    if (office) {
+      review?.detect?.(sheetName, excelRow, rr.route, sub || rr.route,
+        { iso: datetime }, { km, m }, office, {
+          location: B0, narrative: O, province: c, vehicles: inc.vehicles,
+          deaths, injured, cause, project: inc.project, kmUnknown: inc.kmUnknown,
+        });
+    }
     if (res.incidents.some((x) => x.id === inc.id))
       inc.id += "x" + res.incidents.length;
     if (rr.warn)
@@ -343,7 +359,7 @@ function parseMonthlySheet(aoa, sheetName, defOffice) {
         `Dòng ${r + 1} (${rr.route} Km${km}+${String(m).padStart(3, "0")}): ${rr.warn}`,
       );
     const reg = rr.exact
-      ? regLookup(rr.route, office, km + m / 1000)
+      ? regLookup(rr.route, incidentOffice, km + m / 1000)
       : null;
     if (
       reg &&
@@ -352,7 +368,7 @@ function parseMonthlySheet(aoa, sheetName, defOffice) {
       km + m / 1000 <= Math.max(reg.kmFrom, reg.kmTo)
     ) {
       const rm = normMg(reg.mgmt);
-      if (rm && rm !== mgmt)
+      if (rm && rm !== inc.mgmt)
         warn.push(
           `Dòng ${r + 1}: ${rr.route} Km${km}+${String(m).padStart(3, "0")} báo cáo xếp vào “${mgmt}” nhưng danh mục tuyến ghi “${rm}”.`,
         );

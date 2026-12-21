@@ -46,7 +46,8 @@ function instructions(role) {
           admin
             ? "Trước khi chọn file, nếu vụ trùng nhưng số người chết hoặc bị thương khác nhau, chọn “giữ số liệu cũ” hoặc “cập nhật theo file mới” theo hồ sơ đã xác minh."
             : "Nhân viên chỉ thêm được vụ mới. Phần mềm giữ nguyên vụ đã có. Nếu cần sửa số liệu cũ, hãy liên hệ quản trị viên.",
-          "Chọn file đã điền, đọc kết quả nhập và kiểm tra các dòng báo lỗi trước khi nhập lại.",
+          "Chọn file đã điền. Nếu có vụ chưa khớp Danh mục tuyến, bấm “Xem chi tiết” để đối chiếu diễn biến và vị trí. Chọn đoạn tại cột “Gán đoạn tuyến”, kiểm tra Văn phòng rồi bấm “Tiếp tục nhập”.",
+          "Kiểm tra kết quả nhập và các dòng báo lỗi trước khi nhập lại.",
         ],
       ],
       note: "Mở “Danh sách vụ”, lọc đúng ngày và tuyến, rồi đối chiếu giờ xảy ra, lý trình và số nạn nhân với hồ sơ gốc.",

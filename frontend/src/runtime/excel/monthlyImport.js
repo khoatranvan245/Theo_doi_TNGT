@@ -1,7 +1,7 @@
 import { notifyUser } from "../core/feedback.js";
 import { $ } from "../core/format.js";
 import { readWorkbookFile, visibleSheetRows } from "./workbook.js";
-import { classifySheet } from "./incidentParser.js";
+import { chooseImportRoutes, classifySheet, createRouteReview, reviewMonthlyRoutes } from "./incidentParser.js";
 import { importIncidentsFile } from "./importIncidents.js";
 import { importMonthlySheets, setImportLog } from "../reports/monthly.js";
 import { renderAll } from "../navigation.js";
@@ -11,15 +11,17 @@ async function onMonthlyFile(e) {
   if (!files.length) return false;
   notifyUser("monthlyMsg", "Đang đọc file…");
   let total = 0,
+    cancelled = 0,
     fallbackShown = false,
     success = true;
   const all = [];
   try {
     for (const f of files) {
       const wb = await readWorkbookFile(f);
-      const sheets = wb.SheetNames.map((nm) => ({
+      const sheets = wb.SheetNames.filter((_, i) => !wb.Workbook?.Sheets?.[i]?.Hidden).map((nm) => ({
         name: nm,
         aoa: visibleSheetRows(wb.Sheets[nm]),
+        r0: wb.Sheets[nm]["!ref"] ? XLSX.utils.decode_range(wb.Sheets[nm]["!ref"]).s.r : 0,
       }));
       const dof = $("mOffice").value || "",
         kinds = sheets
@@ -37,10 +39,22 @@ async function onMonthlyFile(e) {
           office: dof,
         });
         if (u) total += u.mr.added.length;
+        else cancelled++;
         fallbackShown = true;
         continue;
       }
-      const r = importMonthlySheets(sheets, f.name, dof);
+      const review = createRouteReview();
+      reviewMonthlyRoutes(sheets, dof, review);
+      const assignments = review.rows.length
+        ? await chooseImportRoutes(review.rows, review.names)
+        : new Map();
+      if (!assignments) {
+        cancelled++;
+        notifyUser("monthlyMsg", "Đã hủy nhập tệp " + f.name);
+        fallbackShown = true;
+        continue;
+      }
+      const r = importMonthlySheets(sheets, f.name, dof, false, assignments);
       total += r.added;
       all.push(...r.log);
       if (r.log.length && r.log.every((l) => l.skip || l.error)) {
@@ -72,7 +86,7 @@ async function onMonthlyFile(e) {
     notifyUser("monthlyMsg", "Lỗi: " + err.message + "", "text-red-700");
   }
   e.target.value = "";
-  return success;
+  return success && cancelled < files.length;
 }
 
 export { onMonthlyFile };

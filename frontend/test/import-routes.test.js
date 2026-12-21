@@ -60,9 +60,10 @@ function setup(values, action = "apply") {
   const elements = {
     impIncMsg: {}, impIncLog: {}, importRoutesTitle: {},
     importRoutesRows: {
-      querySelectorAll: () => values.map(value => ({
+      querySelectorAll: selector => selector === "tr[data-review-row]" && values.map(value => ({
         querySelector: selector => ({
           value: selector.includes("office") ? value.office || "" : value.route ?? value,
+          selectedOptions: [{ dataset: { segment: value.segment } }],
         }),
       })),
 
@@ -229,6 +230,76 @@ test("VP3 requests a route when HCM only occurs in historical data", async () =>
     [1, "HCM", "Vào lúc 14h30 ngày 07/11/2026 tại Km1428+500 trên đường giao với QL1 xảy ra vụ tai nạn."]] });
   assert.match(elements.importRoutesDialog.attempts[0], />HCM</);
   assert.equal(result.mr.added[0].route, "QL.24");
+});
+
+test("review keeps details with each source row even before a route is found", async () => {
+  const {run, elements} = setup(["QL.24", "QL.1"]);
+  const result = await run({
+    A: [[...header, "Diễn biến", "Chết", "Bị thương", "Nguyên nhân"],
+      [...row(""), "Gần cầu <An> & đầu dốc", 0, 2, "Mất lái"]],
+    B: [["Diễn biến"], ["Lúc 10h00 ngày 07/11/2026 tại Km45+200 gần cổng trường xảy ra tai nạn."]],
+  });
+  const html = elements.importRoutesDialog.attempts[0];
+  assert.equal(html.match(/Xem chi tiết/g).length, 2);
+  assert.equal(html.match(/aria-expanded="false"/g).length, 2);
+  assert.match(html, /Gần cầu &lt;An&gt; &amp; đầu dốc/);
+  assert.match(html, /Số người chết<\/dt><dd>0<\/dd>/);
+  assert.match(html, /Mất lái/);
+  assert.match(html, /gần cổng trường/);
+  assert.deepEqual(Array.from(result.mr.added, i => i.route), ["QL.24", "QL.1"]);
+});
+
+test("out-of-range and wrong-office incidents can be assigned before merge", async () => {
+  const { run, S, elements } = setup([{segment: 1}, {segment: 0}]);
+  Object.assign(S.routeReg[0], {kmFrom: 50, kmTo: 100, mgmt: "Trực tiếp"});
+  Object.assign(S.routeReg[1], {kmFrom: 0, kmTo: 20, mgmt: "BOT", project: "DA24"});
+  const result = await run({A: [
+    [...header, "Văn phòng"],
+    [...row("QL1"), "III.1"],
+    ["2026-11-07 14:30", "QL1", 60, "III.2"],
+    ["2026-11-07 14:30", "QL1", 70, "III.1"],
+  ]});
+  assert.match(elements.importRoutesTitle.textContent, /2 dòng/);
+  const html = elements.importRoutesDialog.attempts[0];
+  assert.match(html, /Chưa khớp đoạn theo lý trình/);
+  assert.match(html, /Khác Văn phòng quản lý/);
+  assert.match(html, /Km0 – Km20 · BOT · DA24/);
+  const [a,b] = result.mr.added;
+  assert.deepEqual([a.route,a.office,a.mgmt,a.project,a.km,a.lat], ["QL.24","III.2","BOT","DA24",10,15]);
+  assert.deepEqual([b.route,b.office,b.mgmt,b.km], ["QL.1","III.1","Trực tiếp",60]);
+});
+
+test("monthly assignments use the Excel row and update the incident before totaling", async () => {
+  const {parseMonthlySheet} = await load("runtime/excel/monthlyParser.js");
+  const {MG_B} = await load("runtime/core/constants.js");
+  const {context, elements} = setup([{segment:1}]);
+  context.parseMonthlySheet = parseMonthlySheet;
+  Object.assign(context.S.routeReg[1], {mgmt:MG_B, project:"DA24"});
+  const aoa = [["TT","TNGT"],["(1)"],["A","Văn phòng"],["I","Tuyến lạ"],
+    [1,"Km10+500 ngày 07/11/2026","Gia Lai"]];
+  const review = context.createRouteReview();
+  context.reviewMonthlyRoutes([{aoa,name:"BC",r0:3}], "III.1", review);
+  assert.equal(review.rows[0].row,8);
+  assert.equal(review.rows[0].details.province, "Gia Lai");
+  assert.match(review.rows[0].details.location, /Km10\+500/);
+  const assignments = await context.chooseImportRoutes(review.rows, review.names);
+  assert.equal(elements.importRoutesDialog.attempts.length,1);
+  const res = parseMonthlySheet(aoa,"BC","III.1",{assignments},3);
+  const i = res.incidents[0];
+  assert.deepEqual([i.route,i.office,i.project,i.km,i.m,res.tot.B],["QL.24","III.2","DA24",10,500,1]);
+  const {mergeIncidents} = await load("runtime/excel/mergeIncidents.js");
+  const previous = {incidents: state.S.incidents, settings: state.S.settings, routeReg: state.S.routeReg};
+  try {
+    Object.assign(state.S, {
+      incidents: [], routeReg: [],
+      settings: {routeFix: {"ql24|III.2": {route:"QL.1"}}},
+    });
+    const merged = mergeIncidents([i]);
+    assert.equal(merged.added[0].route, "QL.24");
+    assert.equal("_assignedRoute" in merged.added[0], false);
+  } finally {
+    Object.assign(state.S, previous);
+  }
 });
 
 test("default route codes are recognized without a registry", async () => {

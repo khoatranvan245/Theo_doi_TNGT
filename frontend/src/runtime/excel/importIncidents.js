@@ -18,6 +18,7 @@ import {
   parseXlDate,
   parseXlTime,
   resolveImportLocation,
+  reviewMonthlyRoutes,
   toInt,
 } from "./incidentParser.js";
 import { okLL, parseKmCell } from "./coordinates.js";
@@ -90,7 +91,7 @@ function parseStructuredIncidentRow(R, cols, context) {
       error: `lý trình không đọc được: “${String(rawKm).slice(0, 30)}” (cần dạng Km1205+500, 1205+500 hoặc tách 2 cột Km và m)`,
     };
   const detected = canonRoute(rawRoute, context.idx);
-  const { route, office } = resolveImportLocation(
+  const { route, office, fields } = resolveImportLocation(
     context.reviewRoute,
     context.sheet,
     context.row,
@@ -100,6 +101,11 @@ function parseStructuredIncidentRow(R, cols, context) {
     kmv,
     normOffice(g("office")),
     context.fileOffice,
+    {
+      narrative: g("narrative"), location: g("kmm"), cause: g("cause"),
+      vehicles: g("vehicles"), deaths: g("deaths"), injured: g("injured"),
+      project: g("project"), lat: g("lat"), lng: g("lng"),
+    },
   );
   if (!route || isJunkRoute(route))
     return {
@@ -158,6 +164,7 @@ function parseStructuredIncidentRow(R, cols, context) {
       office,
       mgmt: normMg(g("mgmt")),
       project: cs(g("project")),
+      ...fields,
       infraCause: infra,
       narrative: cs(g("narrative")),
       _row: context.row,
@@ -187,7 +194,7 @@ async function importIncidentsFile(f, ids) {
     const r0 = ws["!ref"] && XLSX.utils.decode_range ? XLSX.utils.decode_range(ws["!ref"]).s.r : 0;
     const kind = classifySheet(aoa, nm, fileOffice);
     if (kind === "monthly") {
-      monthlySheets.push({ name: nm, aoa });
+      monthlySheets.push({ name: nm, aoa, r0 });
       return;
     }
     if (kind === "routes") {
@@ -209,21 +216,9 @@ async function importIncidentsFile(f, ids) {
   // A monthly batch can continue to the next file after this file is cancelled.
   const beforeMixedFile =
     ids.msg === "monthlyMsg" &&
-    incidentSheets.length &&
-    (monthlySheets.length || routeSheetsIn.length)
+    (incidentSheets.length || monthlySheets.length) && routeSheetsIn.length
       ? excelImportSnapshot()
       : null;
-  if (monthlySheets.length) {
-    const rm = importMonthlySheets(monthlySheets, f.name, fileOffice || "", true);
-    monthlyAdded = rm.added;
-    rm.log.forEach((l) =>
-      sheetInfo.push(
-        l.error
-          ? `Sheet “${l.sheet}”: ${l.error}`
-          : `Sheet “${l.sheet}”: báo cáo tháng mẫu Văn phòng ${l.res.office} (${l.res.label || ""}) – thêm mới ${l.res.merge.added.length} vụ, trùng ${l.res.merge.dup} vụ`,
-      ),
-    );
-  }
   if (routeSheetsIn.length) {
     const rr = await importRouteSheets(f.name, routeSheetsIn, "auto", msg);
     routeNote = rr
@@ -307,9 +302,11 @@ async function importIncidentsFile(f, ids) {
   }
 
   const review = createRouteReview();
+  reviewMonthlyRoutes(monthlySheets, fileOffice, review);
+  let assignments;
   let parsed = parseIncidentSheets(review);
   if (review.rows.length) {
-    const assignments = await chooseImportRoutes(review.rows, review.names);
+    assignments = await chooseImportRoutes(review.rows, review.names);
     if (!assignments) {
       if (beforeMixedFile) restoreExcelImport(beforeMixedFile);
       notifyUser(msg, "Đã hủy nhập tệp.");
@@ -319,6 +316,17 @@ async function importIncidentsFile(f, ids) {
       // Recompute office and coordinates before checking for duplicates.
       parsed = parseIncidentSheets({ assignments });
     }
+  }
+  if (monthlySheets.length) {
+    const rm = importMonthlySheets(monthlySheets, f.name, fileOffice || "", true, assignments);
+    monthlyAdded = rm.added;
+    rm.log.forEach((l) =>
+      sheetInfo.push(
+        l.error
+          ? `Sheet “${l.sheet}”: ${l.error}`
+          : `Sheet “${l.sheet}”: báo cáo tháng mẫu Văn phòng ${l.res.office} (${l.res.label || ""}) – thêm mới ${l.res.merge.added.length} vụ, trùng ${l.res.merge.dup} vụ`,
+      ),
+    );
   }
   const { batch, errs, notes, total, noCoord, noOffice, noTime } = parsed;
   sheetInfo.push(...notes);
@@ -443,23 +451,36 @@ async function saveImportError() {
   error.rawRow = row;
   let item = null,
     validation = "";
-  if (error.kind === "tabular") {
-    const parsed = parseStructuredIncidentRow(row, error.cols, {
-      idx: error.routeIndex,
-      fileOffice: error.fileOffice,
-      row: error.row,
-      sheet: error.sheet,
-    });
-    item = parsed.item || null;
-    validation = parsed.error || (parsed.skip ? "Dòng hiện không có dữ liệu vụ TNGT." : "");
-  } else if (error.kind === "narrative") {
-    error.sourceAoA[error.sourceIndex] = row;
-    const parsed = parseNarrativeSheet(error.sourceAoA, error.sheet, error.narrativeContext);
-    item = parsed.items.find((candidate) => candidate._row === error.row);
-    validation = item
-      ? ""
-      : parsed.errs.find((candidate) => candidate.row === error.row)?.msg ||
-        "Dòng này chưa được nhận diện là một vụ TNGT hợp lệ.";
+  function parseEditedRow(reviewRoute) {
+    if (error.kind === "tabular") {
+      const parsed = parseStructuredIncidentRow(row, error.cols, {
+        reviewRoute,
+        idx: error.routeIndex,
+        fileOffice: error.fileOffice,
+        row: error.row,
+        sheet: error.sheet,
+      });
+      item = parsed.item || null;
+      validation = parsed.error || (parsed.skip ? "Dòng hiện không có dữ liệu vụ TNGT." : "");
+    } else if (error.kind === "narrative") {
+      error.sourceAoA[error.sourceIndex] = row;
+      const parsed = parseNarrativeSheet(error.sourceAoA, error.sheet, {
+        ...error.narrativeContext, reviewRoute,
+      });
+      item = parsed.items.find((candidate) => candidate._row === error.row);
+      validation = item
+        ? ""
+        : parsed.errs.find((candidate) => candidate.row === error.row)?.msg ||
+          "Dòng này chưa được nhận diện là một vụ TNGT hợp lệ.";
+    }
+  }
+  const review = createRouteReview();
+  parseEditedRow(review);
+  const rows = review.rows.filter((entry) => entry.row === error.row);
+  if (rows.length) {
+    const assignments = await chooseImportRoutes(rows, review.names);
+    if (!assignments) return;
+    if (assignments.size) parseEditedRow({ assignments });
   }
   if (!item || validation) {
     $("importErrorValidation").textContent =
