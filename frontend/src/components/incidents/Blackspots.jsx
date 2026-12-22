@@ -214,7 +214,7 @@ export function SpotRows() {
                 <td style={{ minWidth: "200px" }}>{suggestions(x.items).slice(0, 2).join("; ")}</td>
                 <td style={{ minWidth: "150px" }}>
                   <StatusBadge value={h} />
-                  <div className="mt-1 whitespace-nowrap">
+                  <div className="mt-1 flex gap-4 whitespace-nowrap">
                     {IS_ADMIN && (
                       <button
                         className="text-blue-700 underline font-semibold"
